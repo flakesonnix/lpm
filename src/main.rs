@@ -5,7 +5,6 @@ mod scraper;
 mod package_list;
 
 use scraper::scrape_commands;
-use command_parser::CommandParser;
 use parser::{Package, BuildStage};
 use package_list::{get_package_list, PackageInfo};
 
@@ -63,6 +62,7 @@ async fn process_package(pkg_info: &PackageInfo) -> Option<Package> {
 }
 
 use clap::{Parser, Subcommand};
+use colored::Colorize;
 use serde::{Serialize, Deserialize};
 use std::path::Path;
 
@@ -85,12 +85,16 @@ enum Commands {
     Generate,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct LucyosConfig {
     pub output_dir: String,
     pub pkgbuild_template: String,
     pub lfs_index_url: String,
     pub arch: String,
+    pub source_dir: Option<String>,
+    pub log_dir: Option<String>,
+    pub jobs: Option<u32>,
+    pub parallel_build: Option<bool>,
 }
 
 impl Default for LucyosConfig {
@@ -100,6 +104,10 @@ impl Default for LucyosConfig {
             pkgbuild_template: "default".to_string(),
             lfs_index_url: "https://linuxfromscratch.org/~thomas/multilib-m32/index.html".to_string(),
             arch: "x86_64".to_string(),
+            source_dir: Some("sources".to_string()),
+            log_dir: Some("logs".to_string()),
+            jobs: Some(4),
+            parallel_build: Some(true),
         }
     }
 }
@@ -114,59 +122,80 @@ async fn main() {
             let config_path = format!("{}/lucyos.toml", dir);
             let output_dir = format!("{}/output", dir);
 
-            let mut any_fail = false;
-            println!("Initializing Lucyos environment in directory: {dir}\n");
+            println!("{}", format!("Initializing Lucyos environment in directory: {}", dir).bold());
+            println!("");
 
             // Step 1: Try to create main directory
             if std::fs::create_dir_all(&dir).is_ok() {
-                println!("[OK] Directory exists: {dir}");
+                println!("  {} Directory: {}", "[OK]".green(), dir);
             } else {
-                eprintln!("[FAIL] Could not create or access directory: {dir}");
-                any_fail = true;
+                eprintln!("  {} Could not create/access: {}", "[FAIL]".red(), dir);
             }
 
             // Step 2: Create output directory
             if std::fs::create_dir_all(&output_dir).is_ok() {
-                println!("[OK] Output directory: {output_dir}");
+                println!("  {} Output: {}", "[OK]".green(), output_dir);
             } else {
-                eprintln!("[FAIL] Could not create output directory: {output_dir}");
-                any_fail = true;
+                eprintln!("  {} Could not create: {}", "[FAIL]".red(), output_dir);
             }
 
             // Step 3: Create lucyos.toml if not present
+            let default_conf = LucyosConfig::default();
             if !Path::new(&config_path).exists() {
-                let default_conf = LucyosConfig::default();
                 let toml = toml::to_string_pretty(&default_conf).expect("to serialize default config");
                 if std::fs::write(&config_path, toml).is_ok() {
-                    println!("[OK] Default config written: {config_path}");
+                    println!("  {} Config: {}", "[OK]".green(), config_path);
                 } else {
-                    eprintln!("[FAIL] Could not write config: {config_path}");
-                    any_fail = true;
+                    eprintln!("  {} Could not write: {}", "[FAIL]".red(), config_path);
                 }
             } else {
-                println!("[SKIP] Config exists: {config_path}");
+                println!("  {} Config exists: {}", "[SKIP]".yellow(), config_path);
             }
 
             // Step 4: Check for required dependencies
-            let dependencies = ["curl", "tar"];
-            println!("\nDependency check:");
-            for dep in dependencies.iter() {
-                match std::process::Command::new("which").arg(dep).output() {
+            let dependencies = vec![
+                ("curl", "Download utilities"),
+                ("tar", "Archive extraction"),
+                ("xz", "XZ compression"),
+                ("gzip", "Gzip compression"),
+                ("bzip2", "Bzip2 compression"),
+                ("zstd", "Zstd compression"),
+                ("unzip", "ZIP extraction"),
+                ("patch", "Patch application"),
+                ("make", "Build tool"),
+                ("gcc", "C compiler"),
+                ("coreutils", "Core utilities"),
+            ];
+            
+            println!("\n{}", "Dependency check:".bold().underline());
+            let mut missing_count = 0;
+            for (tool, desc) in dependencies.iter() {
+                match std::process::Command::new("which").arg(tool).output() {
                     Ok(output) if output.status.success() => {
-                        println!(" [OK]   {dep}");
+                        println!("  {}  {:12} - {}", "[OK]".green(), tool, desc);
                     },
                     _ => {
-                        println!(" [MISSING]   {dep}");
-                        any_fail = true;
+                        println!("  {}  {:12} - {}", "[MISSING]".red(), tool, desc);
+                        missing_count += 1;
                     }
                 }
             }
             println!("");
-            if any_fail {
-                println!("[WARN] Some steps failed or dependencies are missing. Please resolve before using 'lucyos generate'.");
+            
+            let status = if missing_count > 0 {
+                format!("[WARN] {} missing dependencies. Some features may not work.", missing_count).yellow().to_string()
             } else {
-                println!("[SUCCESS] Lucyos environment is ready!");
-            }
+                "[SUCCESS] All dependencies found!".green().to_string()
+            };
+            println!("{}", status);
+            
+            println!("\n{}", "Config fields:".bold().underline());
+            println!("  output_dir:       {}", default_conf.output_dir);
+            println!("  source_dir:       {:?}", default_conf.source_dir);
+            println!("  log_dir:          {:?}", default_conf.log_dir);
+            println!("  jobs:             {:?}", default_conf.jobs);
+            println!("  parallel_build:   {:?}", default_conf.parallel_build);
+            println!("\n{}", "Run 'lucyos generate' to create package scripts.".cyan());
         }
         Commands::Generate => {
             let index_url = "https://linuxfromscratch.org/~thomas/multilib-m32/index.html";
@@ -179,12 +208,9 @@ async fn main() {
                     for pkg_info in &packages {
                         if let Some(pkg) = process_package(pkg_info).await {
                             let (init_script, pkgbuild) = pkg.generate_all();
-                            // Create output directory
                             let output_dir = format!("output/{}", pkg_info.name);
                             std::fs::create_dir_all(&output_dir).ok();
-                            // Write PKGBUILD
                             std::fs::write(format!("{}/PKGBUILD", output_dir), &pkgbuild).ok();
-                            // Write init script
                             std::fs::write(format!("{}/init.sh", output_dir), &init_script).ok();
                             println!("  -> Written to {}/\n", output_dir);
                         }
@@ -196,5 +222,59 @@ async fn main() {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_config_default() {
+        let config = LucyosConfig::default();
+        assert_eq!(config.output_dir, "output");
+        assert_eq!(config.arch, "x86_64");
+        assert_eq!(config.jobs, Some(4));
+        assert_eq!(config.parallel_build, Some(true));
+    }
+
+    #[test]
+    fn test_config_serialization() {
+        let config = LucyosConfig::default();
+        let toml_str = toml::to_string_pretty(&config).unwrap();
+        assert!(toml_str.contains("output_dir"));
+        assert!(toml_str.contains("output"));
+    }
+
+    #[test]
+    fn test_config_deserialization() {
+        let toml_str = r#"
+output_dir = "custom_output"
+pkgbuild_template = "custom"
+lfs_index_url = "https://example.com"
+arch = "i686"
+source_dir = "my_sources"
+log_dir = "my_logs"
+jobs = 8
+parallel_build = false
+"#;
+        let config: LucyosConfig = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.output_dir, "custom_output");
+        assert_eq!(config.arch, "i686");
+        assert_eq!(config.jobs, Some(8));
+        assert_eq!(config.parallel_build, Some(false));
+    }
+
+    #[test]
+    fn test_config_optional_fields() {
+        let toml_str = r#"
+output_dir = "output"
+pkgbuild_template = "default"
+lfs_index_url = "https://linuxfromscratch.org"
+arch = "x86_64"
+"#;
+        let config: LucyosConfig = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.source_dir, None);
+        assert_eq!(config.log_dir, None);
     }
 }
