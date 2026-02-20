@@ -83,18 +83,8 @@ enum Commands {
     },
     /// Generate all package scripts (default/legacy behavior)
     Generate,
-    /// Create a stage3 tarball (Gentoo-style base system)
-    Stage3 {
-        /// Base distribution (debian, ubuntu, arch, void)
-        #[arg(short, long, default_value = "debian")]
-        distro: String,
-        /// Release (e.g., stable, stable, rolling)
-        #[arg(short, long)]
-        release: Option<String>,
-        /// Architecture (x86_64, i686, aarch64)
-        #[arg(short, long, default_value = "x86_64")]
-        arch: String,
-    },
+    /// Create a stage3 tarball from generated packages
+    Stage3,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -234,13 +224,13 @@ async fn main() {
                 }
             }
         }
-        Commands::Stage3 { distro, release, arch } => {
-            create_stage3(distro.as_str(), release.as_deref().unwrap_or("stable"), arch.as_str()).await;
+        Commands::Stage3 => {
+            create_stage3().await;
         }
     }
 }
 
-async fn create_stage3(distro: &str, release: &str, arch: &str) {
+async fn create_stage3() {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
     let build_dir = format!("{}/LucyOS/build", home);
     let stage3_dir = format!("{}/stage3", build_dir);
@@ -252,7 +242,7 @@ async fn create_stage3(distro: &str, release: &str, arch: &str) {
         .to_string();
     
     let output_dir = format!("{}/output", project_root);
-    let stage3_tarball = format!("{}/lucyos-stage3-{}-{}-{}.tar.xz", stage3_dir, distro, release, arch);
+    let stage3_tarball = format!("{}/lucyos-stage3.tar.xz", stage3_dir);
     
     println!("{}", format!("Creating stage3 tarball...").bold());
     println!("  Build directory: {}", build_dir);
