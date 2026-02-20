@@ -83,6 +83,18 @@ enum Commands {
     },
     /// Generate all package scripts (default/legacy behavior)
     Generate,
+    /// Create a stage3 tarball (Gentoo-style base system)
+    Stage3 {
+        /// Base distribution (debian, ubuntu, arch, void)
+        #[arg(short, long, default_value = "debian")]
+        distro: String,
+        /// Release (e.g., stable, stable, rolling)
+        #[arg(short, long)]
+        release: Option<String>,
+        /// Architecture (x86_64, i686, aarch64)
+        #[arg(short, long, default_value = "x86_64")]
+        arch: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -221,6 +233,100 @@ async fn main() {
                     eprintln!("Error: {}", e);
                 }
             }
+        }
+        Commands::Stage3 { distro, release, arch } => {
+            create_stage3(distro.as_str(), release.as_deref().unwrap_or("stable"), arch.as_str()).await;
+        }
+    }
+}
+
+async fn create_stage3(distro: &str, release: &str, arch: &str) {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    let build_dir = format!("{}/LucyOS/build", home);
+    let stage3_dir = format!("{}/stage3", build_dir);
+    
+    // Find the project root (where output/ is)
+    let project_root = std::env::current_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."))
+        .to_string_lossy()
+        .to_string();
+    
+    let output_dir = format!("{}/output", project_root);
+    let stage3_tarball = format!("{}/lucyos-stage3-{}-{}-{}.tar.xz", stage3_dir, distro, release, arch);
+    
+    println!("{}", format!("Creating stage3 tarball...").bold());
+    println!("  Build directory: {}", build_dir);
+    println!("  Source: {}", output_dir);
+    println!("  Target: {}", stage3_tarball);
+    println!("");
+    
+    // Check if output directory exists
+    if !std::path::Path::new(&output_dir).exists() {
+        eprintln!("  {} Output directory not found: {}", "[FAIL]".red(), output_dir);
+        eprintln!("  {} Run 'lucyos generate' first to create packages.", "[INFO]".cyan());
+        return;
+    }
+    
+    // Create stage3 directory
+    if let Err(e) = std::fs::create_dir_all(&stage3_dir) {
+        eprintln!("  {} Failed to create directory: {}", "[FAIL]".red(), e);
+        return;
+    }
+    println!("  {} Created directory: {}", "[OK]".green(), stage3_dir);
+    
+    // Package the output into a stage3 tarball
+    if package_stage3(&output_dir, &stage3_tarball).await {
+        println!("");
+        println!("  {} Stage3 tarball created: {}", "[OK]".green(), stage3_tarball);
+        println!("\n{}", "Stage3 ready at:".bold());
+        println!("  {}", stage3_tarball);
+        println!("\n{}", "To extract:".cyan());
+        println!("  tar -xJf {}", stage3_tarball);
+    } else {
+        eprintln!("  {} Failed to create stage3 tarball", "[FAIL]".red());
+    }
+}
+
+async fn package_stage3(source_dir: &str, tarball_path: &str) -> bool {
+    println!("  {} Packaging {} into stage3...", "[INFO]".cyan(), source_dir);
+    
+    // Count packages
+    let packages: Vec<_> = std::fs::read_dir(source_dir)
+        .map(|entries| {
+            entries.filter_map(|e| e.ok())
+                .filter(|e| e.path().is_dir())
+                .collect()
+        })
+        .unwrap_or_default();
+    
+    println!("  {} Found {} packages", "[INFO]".cyan(), packages.len());
+    
+    // Create tarball
+    let output = std::process::Command::new("tar")
+        .args([
+            "-C", source_dir,
+            "-cJf", tarball_path,
+            "."
+        ])
+        .output();
+    
+    match output {
+        Ok(o) if o.status.success() => {
+            // Get file size
+            if let Ok(meta) = std::fs::metadata(tarball_path) {
+                let size_mb = meta.len() as f64 / 1_048_576.0;
+                println!("  {} Tarball size: {:.2} MB", "[INFO]".cyan(), size_mb);
+            }
+            true
+        }
+        Ok(o) => {
+            eprintln!("  {} tar failed: {}", "[FAIL]".red(), 
+                String::from_utf8_lossy(&o.stderr));
+            false
+        }
+        Err(e) => {
+            eprintln!("  {} tar error: {}", "[FAIL]".red(), e);
+            false
         }
     }
 }
