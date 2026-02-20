@@ -1,0 +1,51 @@
+# Cargo Makefile
+# https://github.com/sagiegurari/cargo-make
+
+[tasks.build]
+description = "Build the project"
+command = "cargo"
+args = ["build"]
+
+[tasks.run]
+description = "Run the project"
+command = "cargo"
+args = ["run"]
+
+[tasks.test]
+description = "Run tests"
+command = "cargo"
+args = ["test"]
+
+[tasks.clean]
+description = "Clean build artifacts"
+command = "cargo"
+args = ["clean"]
+
+[tasks.watch]
+description = "Watch for changes and build"
+command = "cargo"
+args = ["watch", "-x", "build"]
+
+[tasks.nix-generate]
+description = "Generate Nix expressions using cargo2nix"
+command = "nix"
+args = ["run", "github:cargo2nix/cargo2nix"]
+
+[tasks.nix-shell]
+description = "Enter Nix shell"
+command = "nix-shell"
+
+[tasks.nix-build]
+description = "Build with Nix"
+command = "nix-build"
+args = ["default.nix", "-o", "result"]
+
+[tasks.install-deps]
+description = "Install cargo-make"
+command = "cargo"
+args = ["install", "cargo-make"]
+
+[tasks.release]
+description = "Build release version"
+command = "cargo"
+args = ["build", "--release"]
