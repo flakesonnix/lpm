@@ -62,9 +62,14 @@ async fn process_package(pkg_info: &PackageInfo) -> Option<Package> {
 }
 
 use clap::{Parser, Subcommand};
-use colored::Colorize;
 use serde::{Serialize, Deserialize};
 use std::path::Path;
+use crossterm::{
+    execute,
+    event::{self, Event, KeyCode, KeyEventKind},
+    terminal::{disable_raw_mode, enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
+    style::{Color, Print, Stylize, ResetColor, SetForegroundColor},
+};
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
@@ -85,6 +90,8 @@ enum Commands {
     Generate,
     /// Create a stage3 tarball from generated packages
     Stage3,
+    /// Interactive TUI setup
+    Setup,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -129,16 +136,16 @@ async fn main() {
 
             // Step 1: Try to create main directory
             if std::fs::create_dir_all(&dir).is_ok() {
-                println!("  {} Directory: {}", "[OK]".green(), dir);
+                println!("  {} Directory: {}", Stylize::green("[OK]"), dir);
             } else {
-                eprintln!("  {} Could not create/access: {}", "[FAIL]".red(), dir);
+                eprintln!("  {} Could not create/access: {}", Stylize::red("[FAIL]"), dir);
             }
 
             // Step 2: Create output directory
             if std::fs::create_dir_all(&output_dir).is_ok() {
-                println!("  {} Output: {}", "[OK]".green(), output_dir);
+                println!("  {} Output: {}", Stylize::green("[OK]"), output_dir);
             } else {
-                eprintln!("  {} Could not create: {}", "[FAIL]".red(), output_dir);
+                eprintln!("  {} Could not create: {}", Stylize::red("[FAIL]"), output_dir);
             }
 
             // Step 3: Create lucyos.toml if not present
@@ -146,12 +153,12 @@ async fn main() {
             if !Path::new(&config_path).exists() {
                 let toml = toml::to_string_pretty(&default_conf).expect("to serialize default config");
                 if std::fs::write(&config_path, toml).is_ok() {
-                    println!("  {} Config: {}", "[OK]".green(), config_path);
+                    println!("  {} Config: {}", Stylize::green("[OK]"), config_path);
                 } else {
-                    eprintln!("  {} Could not write: {}", "[FAIL]".red(), config_path);
+                    eprintln!("  {} Could not write: {}", Stylize::red("[FAIL]"), config_path);
                 }
             } else {
-                println!("  {} Config exists: {}", "[SKIP]".yellow(), config_path);
+                println!("  {} Config exists: {}", Stylize::yellow("[SKIP]"), config_path);
             }
 
             // Step 4: Check for required dependencies
@@ -169,15 +176,15 @@ async fn main() {
                 ("coreutils", "Core utilities"),
             ];
             
-            println!("\n{}", "Dependency check:".bold().underline());
+            println!("\n{}", Stylize::bold("Dependency check:"));
             let mut missing_count = 0;
             for (tool, desc) in dependencies.iter() {
                 match std::process::Command::new("which").arg(tool).output() {
                     Ok(output) if output.status.success() => {
-                        println!("  {}  {:12} - {}", "[OK]".green(), tool, desc);
+                        println!("  {}  {:12} - {}", Stylize::green("[OK]"), tool, desc);
                     },
                     _ => {
-                        println!("  {}  {:12} - {}", "[MISSING]".red(), tool, desc);
+                        println!("  {}  {:12} - {}", Stylize::red("[MISSING]"), tool, desc);
                         missing_count += 1;
                     }
                 }
@@ -185,13 +192,13 @@ async fn main() {
             println!("");
             
             let status = if missing_count > 0 {
-                format!("[WARN] {} missing dependencies. Some features may not work.", missing_count).yellow().to_string()
+                Stylize::yellow(format!("[WARN] {} missing dependencies. Some features may not work.", missing_count)).to_string()
             } else {
-                "[SUCCESS] All dependencies found!".green().to_string()
+                Stylize::green("[SUCCESS] All dependencies found!").to_string()
             };
             println!("{}", status);
             
-            println!("\n{}", "Config fields:".bold().underline());
+            println!("\n{}", Stylize::bold("Config fields:"));
             println!("  output_dir:       {}", default_conf.output_dir);
             println!("  source_dir:       {:?}", default_conf.source_dir);
             println!("  log_dir:          {:?}", default_conf.log_dir);
@@ -227,6 +234,9 @@ async fn main() {
         Commands::Stage3 => {
             create_stage3().await;
         }
+        Commands::Setup => {
+            run_setup_tui().await;
+        }
     }
 }
 
@@ -252,28 +262,28 @@ async fn create_stage3() {
     
     // Check if output directory exists
     if !std::path::Path::new(&output_dir).exists() {
-        eprintln!("  {} Output directory not found: {}", "[FAIL]".red(), output_dir);
+        eprintln!("  {} Output directory not found: {}", Stylize::red("[FAIL]"), output_dir);
         eprintln!("  {} Run 'lucyos generate' first to create packages.", "[INFO]".cyan());
         return;
     }
     
     // Create stage3 directory
     if let Err(e) = std::fs::create_dir_all(&stage3_dir) {
-        eprintln!("  {} Failed to create directory: {}", "[FAIL]".red(), e);
+        eprintln!("  {} Failed to create directory: {}", Stylize::red("[FAIL]"), e);
         return;
     }
-    println!("  {} Created directory: {}", "[OK]".green(), stage3_dir);
+    println!("  {} Created directory: {}", Stylize::green("[OK]"), stage3_dir);
     
     // Package the output into a stage3 tarball
     if package_stage3(&output_dir, &stage3_tarball).await {
         println!("");
-        println!("  {} Stage3 tarball created: {}", "[OK]".green(), stage3_tarball);
+        println!("  {} Stage3 tarball created: {}", Stylize::green("[OK]"), stage3_tarball);
         println!("\n{}", "Stage3 ready at:".bold());
         println!("  {}", stage3_tarball);
         println!("\n{}", "To extract:".cyan());
         println!("  tar -xJf {}", stage3_tarball);
     } else {
-        eprintln!("  {} Failed to create stage3 tarball", "[FAIL]".red());
+        eprintln!("  {} Failed to create stage3 tarball", Stylize::red("[FAIL]"));
     }
 }
 
@@ -310,12 +320,12 @@ async fn package_stage3(source_dir: &str, tarball_path: &str) -> bool {
             true
         }
         Ok(o) => {
-            eprintln!("  {} tar failed: {}", "[FAIL]".red(), 
+            eprintln!("  {} tar failed: {}", Stylize::red("[FAIL]"), 
                 String::from_utf8_lossy(&o.stderr));
             false
         }
         Err(e) => {
-            eprintln!("  {} tar error: {}", "[FAIL]".red(), e);
+            eprintln!("  {} tar error: {}", Stylize::red("[FAIL]"), e);
             false
         }
     }
@@ -372,5 +382,178 @@ arch = "x86_64"
         let config: LucyosConfig = toml::from_str(toml_str).unwrap();
         assert_eq!(config.source_dir, None);
         assert_eq!(config.log_dir, None);
+    }
+}
+
+async fn run_setup_tui() {
+    let options = vec![
+        "Initialize Project",
+        "Generate Packages", 
+        "Create Stage3",
+        "Check Dependencies",
+        "View Config",
+        "Exit",
+    ];
+    
+    let stdout = std::io::stdout();
+    let mut stdout = stdout;
+    
+    if enable_raw_mode().is_err() {
+        println!("\n{} Setup Wizard", Stylize::cyan("LucyOS").bold());
+        println!("=====================\n");
+        println!("Running in non-interactive mode...\n");
+        
+        for (i, option) in options.iter().enumerate() {
+            println!("  {}) {}", i + 1, option);
+        }
+        println!("\n  Use 'lucyos init', 'lucyos generate', or 'lucyos stage3' commands directly.");
+        return;
+    }
+    
+    let mut selected = 0;
+    
+    if let Err(e) = execute!(stdout, EnterAlternateScreen, Clear(ClearType::All)) {
+        disable_raw_mode().ok();
+        eprintln!("Failed to setup terminal: {}", e);
+        return;
+    }
+    
+    loop {
+        let _ = execute!(stdout, Clear(ClearType::All));
+        
+        let _ = execute!(
+            stdout,
+            SetForegroundColor(Color::Cyan),
+            Print("╔════════════════════════════════════════╗\n"),
+            Print("║         LucyOS Setup Wizard           ║\n"),
+            Print("╚════════════════════════════════════════╝\n"),
+            ResetColor,
+            Print("\n"),
+        );
+        
+        for (i, option) in options.iter().enumerate() {
+            if i == selected {
+                let _ = execute!(
+                    stdout,
+                    SetForegroundColor(Color::Green),
+                    Print(format!("  > {}\n", option)),
+                    ResetColor
+                );
+            } else {
+                let _ = execute!(
+                    stdout,
+                    SetForegroundColor(Color::White),
+                    Print(format!("    {}\n", option)),
+                    ResetColor
+                );
+            }
+        }
+        
+        let _ = execute!(
+            stdout,
+            Print("\n"),
+            SetForegroundColor(Color::DarkGrey),
+            Print("Use arrow keys to navigate, Enter to select, Esc to exit\n"),
+            ResetColor
+        );
+        
+        if let Event::Key(key) = event::read().unwrap() {
+            if key.kind == KeyEventKind::Press {
+                match key.code {
+                    KeyCode::Up => {
+                        if selected > 0 {
+                            selected -= 1;
+                        }
+                    }
+                    KeyCode::Down => {
+                        if selected < options.len() - 1 {
+                            selected += 1;
+                        }
+                    }
+                    KeyCode::Enter => {
+                        let _ = execute!(stdout, LeaveAlternateScreen);
+                        disable_raw_mode().unwrap();
+                        
+                        match selected {
+                            0 => {
+                                println!("\n{}", Stylize::cyan("Running initialization...").bold());
+                                println!("  {} Use 'lucyos init' to initialize", Stylize::yellow("[INFO]"));
+                            }
+                            1 => {
+                                println!("\n{}", Stylize::cyan("Generating packages...").bold());
+                                println!("  {} Use 'lucyos generate' to generate packages", Stylize::yellow("[INFO]"));
+                            }
+                            2 => {
+                                println!("\n{}", Stylize::cyan("Creating stage3...").bold());
+                                println!("  {} Use 'lucyos stage3' to create stage3 tarball", Stylize::yellow("[INFO]"));
+                            }
+                            3 => {
+                                println!("\n{}", Stylize::cyan("Checking dependencies...").bold());
+                                check_dependencies_tui();
+                            }
+                            4 => {
+                                println!("\n{}", Stylize::cyan("Current config:").bold());
+                                let config = LucyosConfig::default();
+                                println!("  output_dir:     {}", config.output_dir);
+                                println!("  source_dir:     {:?}", config.source_dir);
+                                println!("  log_dir:        {:?}", config.log_dir);
+                                println!("  jobs:           {:?}", config.jobs);
+                                println!("  parallel_build: {:?}", config.parallel_build);
+                            }
+                            5 => {
+                                println!("\n{}", Stylize::green("Goodbye!").bold());
+                            }
+                            _ => {}
+                        }
+                        
+                        if selected != 5 {
+                            println!("\n  Press Enter to continue...");
+                            let _ = event::read();
+                        }
+                        break;
+                    }
+                    KeyCode::Esc => {
+                        let _ = execute!(stdout, LeaveAlternateScreen);
+                        disable_raw_mode().unwrap();
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    
+    let _ = execute!(stdout, LeaveAlternateScreen);
+    disable_raw_mode().unwrap();
+}
+
+fn check_dependencies_tui() {
+    let dependencies = vec![
+        ("curl", "Download utilities"),
+        ("tar", "Archive extraction"),
+        ("xz", "XZ compression"),
+        ("gzip", "Gzip compression"),
+        ("bzip2", "Bzip2 compression"),
+        ("zstd", "Zstd compression"),
+        ("unzip", "ZIP extraction"),
+        ("patch", "Patch application"),
+        ("make", "Build tool"),
+        ("gcc", "C compiler"),
+    ];
+    
+    println!("\n{}", Stylize::bold("Dependency check:"));
+    
+    for (tool, desc) in dependencies.iter() {
+        let found = std::process::Command::new("which")
+            .arg(tool)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        
+        if found {
+            println!("  {} {:12} - {}", Stylize::green("[OK]"), tool, desc);
+        } else {
+            println!("  {} {:12} - {}", Stylize::red("[MISSING]"), tool, desc);
+        }
     }
 }
