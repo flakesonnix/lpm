@@ -5,6 +5,7 @@ mod command_parser;
 mod html;
 mod scraper;
 mod package_list;
+mod cache;
 
 use clap::{Parser, Subcommand};
 
@@ -13,6 +14,10 @@ use clap::{Parser, Subcommand};
 struct Cli {
     #[command(subcommand)]
     command: Commands,
+    
+    /// Clear the HTTP cache before running
+    #[arg(short, long, global = true)]
+    clear_cache: bool,
 }
 
 #[derive(Subcommand)]
@@ -40,12 +45,22 @@ enum Commands {
         /// Build stage (cross, temp, chroot, final, all)
         #[arg(short, long, default_value = "all")]
         stage: String,
+        /// Create stage3 tarball after build completes
+        #[arg(long)]
+        stage3: bool,
     },
 }
 
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
+
+    if cli.clear_cache {
+        match html::clear_cache() {
+            Ok(_) => eprintln!("Cache cleared"),
+            Err(e) => eprintln!("Failed to clear cache: {}", e),
+        }
+    }
 
     match cli.command {
         Commands::Init { directory } => {
@@ -60,8 +75,8 @@ async fn main() {
         Commands::Setup => {
             commands::setup();
         }
-        Commands::Build { dir, jobs, stage } => {
-            commands::build(dir, jobs, stage).await;
+        Commands::Build { dir, jobs, stage, stage3 } => {
+            commands::build(dir, jobs, stage, stage3).await;
         }
     }
 }

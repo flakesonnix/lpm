@@ -10,6 +10,8 @@ pub struct LucyosConfig {
     pub log_dir: Option<String>,
     pub jobs: Option<u32>,
     pub parallel_build: Option<bool>,
+    pub cache_enabled: Option<bool>,
+    pub cache_max_age_secs: Option<u64>,
 }
 
 impl Default for LucyosConfig {
@@ -24,6 +26,8 @@ impl Default for LucyosConfig {
             log_dir: Some("logs".to_string()),
             jobs: Some(4),
             parallel_build: Some(true),
+            cache_enabled: Some(true),
+            cache_max_age_secs: Some(86400),
         }
     }
 }

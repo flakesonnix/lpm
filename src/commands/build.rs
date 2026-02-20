@@ -9,10 +9,11 @@ pub struct BuildConfig {
     pub logs: String,
     pub jobs: u32,
     pub lfs: String,
+    pub create_stage3: bool,
 }
 
 impl BuildConfig {
-    pub fn new(build_dir: &str, jobs: u32) -> Self {
+    pub fn new(build_dir: &str, jobs: u32, create_stage3: bool) -> Self {
         Self {
             build_dir: build_dir.to_string(),
             rootfs: format!("{}/rootfs", build_dir),
@@ -20,20 +21,24 @@ impl BuildConfig {
             logs: format!("{}/logs", build_dir),
             jobs,
             lfs: format!("{}/lfs", build_dir),
+            create_stage3,
         }
     }
 }
 
-pub async fn run(dir: Option<String>, jobs: u32, stage: String) {
+pub async fn run(dir: Option<String>, jobs: u32, stage: String, create_stage3: bool) {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
     let build_dir = dir.unwrap_or_else(|| format!("{}/LucyOS/build", home));
-    let config = BuildConfig::new(&build_dir, jobs);
+    let config = BuildConfig::new(&build_dir, jobs, create_stage3);
     
     println!("{}", "=== LucyOS Stage3 Build ===");
     println!("  Build directory: {}", config.build_dir);
     println!("  Rootfs: {}", config.rootfs);
     println!("  Jobs: {}", config.jobs);
     println!("  Stage: {}", stage);
+    if config.create_stage3 {
+        println!("  Create Stage3: enabled");
+    }
     println!("");
     
     // Check if we have root/sudo access
@@ -60,6 +65,10 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String) {
             eprintln!("  [FAIL] Unknown stage: {}", stage);
             eprintln!("  Valid stages: cross, temp, chroot, final, all");
         }
+    }
+    
+    if create_stage3 && stage != "final" && stage != "all" {
+        create_stage3_tarball(&config);
     }
 }
 
@@ -236,8 +245,9 @@ async fn build_final(config: &BuildConfig) {
         }
     }
     
-    // Create final stage3 tarball
-    create_stage3_tarball(config);
+    if config.create_stage3 {
+        create_stage3_tarball(config);
+    }
 }
 
 async fn build_all(config: &BuildConfig) {
