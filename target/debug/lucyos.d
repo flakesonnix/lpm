@@ -1,0 +1,1 @@
+/home/media/WebstormProjects/lucyos/target/debug/lucyos: /home/media/WebstormProjects/lucyos/src/command_parser.rs /home/media/WebstormProjects/lucyos/src/html.rs /home/media/WebstormProjects/lucyos/src/main.rs /home/media/WebstormProjects/lucyos/src/package_list.rs /home/media/WebstormProjects/lucyos/src/parser.rs /home/media/WebstormProjects/lucyos/src/scraper.rs

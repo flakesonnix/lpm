@@ -1,0 +1,5 @@
+/home/media/WebstormProjects/lucyos/target/debug/build/parking_lot_core-a3c039569b8f43c6/build_script_build-a3c039569b8f43c6.d: /home/media/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/parking_lot_core-0.9.12/build.rs
+
+/home/media/WebstormProjects/lucyos/target/debug/build/parking_lot_core-a3c039569b8f43c6/build_script_build-a3c039569b8f43c6: /home/media/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/parking_lot_core-0.9.12/build.rs
+
+/home/media/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/parking_lot_core-0.9.12/build.rs:
