@@ -100,7 +100,9 @@ impl DependencyResolver {
         let mut visited = HashSet::new();
         let mut queue = VecDeque::new();
 
-        queue.push_back(package_url.to_string());
+        // Build the initial URL properly
+        let initial_url = self.build_url(&pkg_path);
+        queue.push_back(initial_url);
 
         while let Some(url) = queue.pop_front() {
             if visited.contains(&url) {
