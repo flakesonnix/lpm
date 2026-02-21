@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 use std::fs;
+use crate::privilege;
 
 pub struct BuildConfig {
     pub build_dir: String,
@@ -10,10 +11,11 @@ pub struct BuildConfig {
     pub jobs: u32,
     pub lfs: String,
     pub create_stage3: bool,
+    pub priv_esc: privilege::PrivilegeEscalation,
 }
 
 impl BuildConfig {
-    pub fn new(build_dir: &str, jobs: u32, create_stage3: bool) -> Self {
+    pub fn new(build_dir: &str, jobs: u32, create_stage3: bool, priv_esc: privilege::PrivilegeEscalation) -> Self {
         Self {
             build_dir: build_dir.to_string(),
             rootfs: format!("{}/rootfs", build_dir),
@@ -22,6 +24,7 @@ impl BuildConfig {
             jobs,
             lfs: format!("{}/lfs", build_dir),
             create_stage3,
+            priv_esc,
         }
     }
 }
@@ -29,21 +32,32 @@ impl BuildConfig {
 pub async fn run(dir: Option<String>, jobs: u32, stage: String, create_stage3: bool) {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
     let build_dir = dir.unwrap_or_else(|| format!("{}/LucyOS/build", home));
-    let config = BuildConfig::new(&build_dir, jobs, create_stage3);
+    
+    // Detect and setup privilege escalation
+    let config_path = std::path::PathBuf::from(format!("{}/.config/lucyos/lucyos.conf", home));
+    let priv_esc = privilege::get_or_prompt(&config_path);
+    
+    let config = BuildConfig::new(&build_dir, jobs, create_stage3, priv_esc);
     
     println!("{}", "=== LucyOS Stage3 Build ===");
     println!("  Build directory: {}", config.build_dir);
     println!("  Rootfs: {}", config.rootfs);
     println!("  Jobs: {}", config.jobs);
     println!("  Stage: {}", stage);
+    println!("  Privilege escalation: {}", config.priv_esc.as_str());
     if config.create_stage3 {
         println!("  Create Stage3: enabled");
     }
     println!("");
     
     // Check if we have root/sudo access
-    if !check_root() {
-        eprintln!("  [WARN] Not running as root. Some operations may fail.");
+    if !privilege::is_root() {
+        if config.priv_esc == privilege::PrivilegeEscalation::None {
+            eprintln!("  [WARN] Not running as root and no sudo/doas available.");
+            eprintln!("  [WARN] Some operations may fail.");
+        } else {
+            println!("  [INFO] Will use {} for privileged operations", config.priv_esc.as_str());
+        }
     }
     
     // Create directory structure
@@ -72,10 +86,6 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, create_stage3: b
     }
 }
 
-fn check_root() -> bool {
-    unsafe { libc::getuid() == 0 }
-}
-
 fn create_dirs(config: &BuildConfig) -> bool {
     let dirs = [
         &config.build_dir,
@@ -95,7 +105,7 @@ fn create_dirs(config: &BuildConfig) -> bool {
     }
     
     // Create symlink /tools -> $LFS/tools if running as root
-    if check_root() && !Path::new("/tools").exists() {
+    if privilege::is_root() && !Path::new("/tools").exists() {
         let _ = Command::new("ln")
             .args(["-sf", &format!("{}/tools", config.lfs), "/tools"])
             .status();
@@ -176,7 +186,7 @@ async fn build_chroot(config: &BuildConfig) {
     println!("  [OK] Created virtual filesystem directories");
     
     // Mount virtual filesystems
-    if check_root() {
+    if privilege::is_root() {
         let mounts = [
             ("proc", "proc", &format!("{}/proc", config.rootfs)),
             ("sysfs", "sysfs", &format!("{}/sys", config.rootfs)),

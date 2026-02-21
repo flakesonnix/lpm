@@ -8,6 +8,7 @@ mod package_list;
 mod cache;
 mod dependency_resolver;
 mod useflags;
+mod privilege;
 
 use clap::{Parser, Subcommand, CommandFactory};
 use clap_complete::generate;
