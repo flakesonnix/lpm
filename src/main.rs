@@ -130,6 +130,21 @@ enum Commands {
         #[arg(short, long)]
         dir: Option<String>,
     },
+    /// Full build: download sources, generate scripts, and build stage3
+    FullBuild {
+        /// Build directory (default: $HOME/LucyOS/build)
+        #[arg(short, long)]
+        dir: Option<String>,
+        /// Number of parallel jobs
+        #[arg(short, long, default_value = "4")]
+        jobs: u32,
+        /// Build stage (cross, temp, chroot, final, all)
+        #[arg(short, long, default_value = "all")]
+        stage: String,
+        /// Skip download if sources exist
+        #[arg(long)]
+        skip_download: bool,
+    },
 }
 
 #[tokio::main]
@@ -191,6 +206,9 @@ async fn main() {
         }
         Commands::Download { dir } => {
             commands::download(dir).await;
+        }
+        Commands::FullBuild { dir, jobs, stage, skip_download } => {
+            commands::full_build(dir, jobs, stage, skip_download).await;
         }
     }
 }

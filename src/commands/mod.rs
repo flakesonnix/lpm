@@ -8,6 +8,7 @@ pub mod useflags;
 pub mod build_deps;
 pub mod tui;
 pub mod download;
+pub mod full_build;
 
 pub use init::run as init;
 pub use generate::run as generate;
@@ -19,3 +20,4 @@ pub use useflags::run as useflags;
 pub use build_deps::run as build_deps;
 pub use tui::run as tui;
 pub use download::run as download;
+pub use full_build::run as full_build;
