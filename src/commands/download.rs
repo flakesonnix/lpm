@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 pub async fn run(dir: Option<String>) {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let build_dir = dir.unwrap_or_else(|| format!("{}/LucyOS/build", home));
+    let build_dir = dir.unwrap_or_else(|| format!("{}/LPM/build", home));
     let sources_dir = format!("{}/sources", build_dir);
     
     println!("{}", "=== Downloading MLFS Sources ===");

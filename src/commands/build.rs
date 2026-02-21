@@ -31,15 +31,15 @@ impl BuildConfig {
 
 pub async fn run(dir: Option<String>, jobs: u32, stage: String, create_stage3: bool) {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let build_dir = dir.unwrap_or_else(|| format!("{}/LucyOS/build", home));
+    let build_dir = dir.unwrap_or_else(|| format!("{}/LPM/build", home));
     
     // Detect and setup privilege escalation
-    let config_path = std::path::PathBuf::from(format!("{}/.config/lucyos/lucyos.conf", home));
+    let config_path = std::path::PathBuf::from(format!("{}/.config/lpm/lpm.conf", home));
     let priv_esc = privilege::get_or_prompt(&config_path);
     
     let config = BuildConfig::new(&build_dir, jobs, create_stage3, priv_esc);
     
-    println!("{}", "=== LucyOS Stage3 Build ===");
+    println!("{}", "=== LPM Stage3 Build ===");
     println!("  Build directory: {}", config.build_dir);
     println!("  Rootfs: {}", config.rootfs);
     println!("  Jobs: {}", config.jobs);
@@ -278,7 +278,7 @@ async fn build_package(name: &str, config: &BuildConfig) -> bool {
     }
     
     // Set package directory inside build directory
-    let lucyos_pkgs = format!("{}/packages", config.build_dir);
+    let lpm_pkgs = format!("{}/packages", config.build_dir);
     
     // Execute the build script
     let result = Command::new("bash")
@@ -288,8 +288,8 @@ async fn build_package(name: &str, config: &BuildConfig) -> bool {
         .env("ROOTFS", &config.rootfs)
         .env("SOURCES", &config.sources)
         .env("LOGS", &config.logs)
-        .env("LUCYOS_PKGS", &lucyos_pkgs)
-        .env("PKGDIR", format!("{}/{}", lucyos_pkgs, name))
+        .env("LPM_PKGS", &lpm_pkgs)
+        .env("PKGDIR", format!("{}/{}", lpm_pkgs, name))
         .current_dir(&config.build_dir)
         .status();
     
@@ -312,7 +312,7 @@ async fn build_package(name: &str, config: &BuildConfig) -> bool {
 fn create_stage3_tarball(config: &BuildConfig) {
     println!("\n{}", "=== Creating Stage3 Tarball ===");
     
-    let tarball = format!("{}/lucyos-stage3-{}.tar.xz", 
+    let tarball = format!("{}/lpm-stage3-{}.tar.xz", 
         config.build_dir, 
         chrono::Local::now().format("%Y%m%d")
     );

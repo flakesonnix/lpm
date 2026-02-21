@@ -1,0 +1,23 @@
+pkgname=lpm
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="LPM Package Manager - Build LFS/MLFS packages with dependency resolution"
+arch=(x86_64)
+url="https://github.com/lucyos/lpm"
+license=(MIT)
+depends=(curl tar xz gcc make)
+makedepends=(rust cargo)
+
+source=("https://github.com/lucyos/lpm/archive/v$pkgver/lpm-$pkgver.tar.gz")
+
+build() {
+  cd "$pkgname-$pkgver"
+  cargo build --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/lpm "$pkgdir/usr/bin/lpm"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/lpm/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/lpm/LICENSE"
+}

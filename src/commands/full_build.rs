@@ -3,11 +3,11 @@ use std::process::Command;
 
 pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: bool) {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let build_dir = dir.unwrap_or_else(|| format!("{}/LucyOS/build", home));
+    let build_dir = dir.unwrap_or_else(|| format!("{}/LPM/build", home));
     let sources_dir = format!("{}/sources", build_dir);
     
     println!("{}", "╔══════════════════════════════════════════════════════════════╗");
-    println!("║           LucyOS Full Build - Download, Generate, Build      ║");
+    println!("║           LPM Full Build - Download, Generate, Build      ║");
     println!("╚══════════════════════════════════════════════════════════════╝");
     println!("");
     println!("  Build directory: {}", build_dir);
@@ -36,7 +36,8 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: b
             }
         };
         
-        println!("  Found {} sources\n", sources.len());
+        let total = sources.len();
+        println!("  Found {} sources\n", total);
         
         let mut downloaded = 0;
         let mut skipped = 0;
@@ -46,22 +47,33 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: b
             let filename = url.split('/').last().unwrap_or("unknown");
             let dest_path = format!("{}/{}", sources_dir, filename);
             
+            // Progress bar
+            let pct = ((i + 1) * 100) / total;
+            let bar = "█".repeat(pct / 5);
+            let empty = "░".repeat(20 - pct / 5);
+            
             if std::path::Path::new(&dest_path).exists() {
                 skipped += 1;
-                continue;
+                print!("\r  [{}/{}] [{}{}] {:3}% SKIP: {}", 
+                    i + 1, total, bar, empty, pct, truncate(filename, 30));
+            } else {
+                print!("\r  [{}/{}] [{}{}] {:3}% GET:  {}", 
+                    i + 1, total, bar, empty, pct, truncate(filename, 30));
+                
+                match download_file(url, &dest_path).await {
+                    Ok(_) => {
+                        downloaded += 1;
+                    }
+                    Err(_) => {
+                        failed += 1;
+                    }
+                }
             }
-            
-            print!("\r  [{}/{}] Downloading {}...", i + 1, sources.len(), filename);
             use std::io::Write;
             std::io::stdout().flush().ok();
-            
-            match download_file(url, &dest_path).await {
-                Ok(_) => downloaded += 1,
-                Err(_) => failed += 1,
-            }
         }
         
-        println!("\n\n  Downloaded: {}, Skipped: {}, Failed: {}\n", downloaded, skipped, failed);
+        println!("\n\n  ✓ Downloaded: {}  ⊘ Skipped: {}  ✗ Failed: {}\n", downloaded, skipped, failed);
     } else {
         println!("{}", "=== Step 1/3: Skipping Download ===\n");
     }
@@ -74,13 +86,23 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: b
     
     match crate::package_list::get_package_list(index_url).await {
         Ok(packages) => {
-            println!("  Found {} packages\n", packages.len());
+            let total = packages.len();
+            println!("  Found {} packages\n", total);
             
             let output_dir = PathBuf::from("output");
             std::fs::create_dir_all(&output_dir).ok();
             
             let mut generated = 0;
-            for pkg_info in &packages {
+            for (i, pkg_info) in packages.iter().enumerate() {
+                let pct = ((i + 1) * 100) / total;
+                let bar = "█".repeat(pct / 5);
+                let empty = "░".repeat(20 - pct / 5);
+                
+                print!("\r  [{}/{}] [{}{}] {:3}% Generating: {}", 
+                    i + 1, total, bar, empty, pct, truncate(&pkg_info.name, 30));
+                use std::io::Write;
+                std::io::stdout().flush().ok();
+                
                 if let Some(pkg) = process_package(pkg_info).await {
                     let (init_script, pkgbuild) = pkg.generate_all();
                     let pkg_dir = output_dir.join(&pkg_info.name);
@@ -91,7 +113,7 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: b
                 }
             }
             
-            println!("  Generated {} build scripts\n", generated);
+            println!("\n\n  ✓ Generated {} build scripts\n", generated);
         }
         Err(e) => {
             eprintln!("  [FAIL] Failed to generate scripts: {}", e);
@@ -102,11 +124,8 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: b
     // ===== STEP 3: Build =====
     println!("{}", "=== Step 3/3: Building Packages ===");
     
-    // Detect privilege escalation
-    let config_path = PathBuf::from(format!("{}/.config/lucyos/lucyos.conf", home));
-    let priv_esc = crate::privilege::get_or_prompt(&config_path);
-    
-    println!("  Privilege escalation: {}\n", priv_esc.as_str());
+    let config_path = PathBuf::from(format!("{}/.config/lpm/lpm.conf", home));
+    let _priv_esc = crate::privilege::get_or_prompt(&config_path);
     
     // Create build directories
     let dirs = [&build_dir, &format!("{}/rootfs", build_dir), &format!("{}/lfs", build_dir)];
@@ -117,116 +136,130 @@ pub async fn run(dir: Option<String>, jobs: u32, stage: String, skip_download: b
         }
     }
 
-    // Build packages based on stage
-    let stages: Vec<(&str, Vec<(&str, &str)>)> = match stage.as_str() {
-        "cross" => vec![("Cross Toolchain", vec![
-            ("binutils-pass1", "Binutils - Pass 1"),
-            ("gcc-pass1", "GCC - Pass 1"),
-            ("linux-headers", "Linux API Headers"),
-            ("glibc", "Glibc"),
-            ("gcc-libstdc++", "Libstdc++"),
-        ])],
-        "temp" => vec![("Temporary Tools", vec![
-            ("m4", "M4"), ("ncurses", "Ncurses"), ("bash", "Bash"),
-            ("coreutils", "Coreutils"), ("diffutils", "Diffutils"),
-            ("file", "File"), ("findutils", "Findutils"), ("gawk", "Gawk"),
-            ("grep", "Grep"), ("gzip", "Gzip"), ("make", "Make"),
-            ("patch", "Patch"), ("sed", "Sed"), ("tar", "Tar"), ("xz", "Xz"),
-            ("binutils-pass2", "Binutils - Pass 2"),
-            ("gcc-pass2", "GCC - Pass 2"),
-        ])],
-        "all" => vec![
-            ("Cross Toolchain", vec![
-                ("binutils-pass1", "Binutils - Pass 1"),
-                ("gcc-pass1", "GCC - Pass 1"),
-                ("linux-headers", "Linux API Headers"),
-                ("glibc", "Glibc"),
-                ("gcc-libstdc++", "Libstdc++"),
-            ]),
-            ("Temporary Tools", vec![
-                ("m4", "M4"), ("ncurses", "Ncurses"), ("bash", "Bash"),
-                ("coreutils", "Coreutils"), ("gzip", "Gzip"), ("make", "Make"),
-            ]),
-            ("Final System", vec![
-                ("man-pages", "Man-pages"), ("iana-etc", "Iana-Etc"),
-                ("glibc", "Glibc"), ("zlib", "Zlib"), ("bzip2", "Bzip2"),
-                ("bash", "Bash"), ("gcc", "GCC"),
-            ]),
-        ],
-        _ => {
-            eprintln!("  [FAIL] Unknown stage: {}", stage);
-            return;
-        }
-    };
-
-    let lucyos_pkgs = format!("{}/packages", build_dir);
+    // Package list with sources mapping
+    let packages = get_package_list(&stage);
+    let total = packages.len();
+    let lpm_pkgs = format!("{}/packages", build_dir);
     let mut success = 0;
     let mut fail = 0;
     
-    for (stage_name, packages) in &stages {
-        println!("\n  {}", stage_name);
-        println!("  {}", "─".repeat(40));
+    println!("");
+    
+    for (i, (pkg, name, source)) in packages.iter().enumerate() {
+        let pct = ((i + 1) * 100) / total;
+        let bar = "█".repeat(pct / 5);
+        let empty = "░".repeat(20 - pct / 5);
         
-        for (pkg, name) in packages {
-            print!("    Building {}...", name);
-            use std::io::Write;
-            std::io::stdout().flush().ok();
-            
-            if build_package(pkg, &build_dir, &sources_dir, &lucyos_pkgs, jobs) {
-                println!(" ✓");
-                success += 1;
-            } else {
-                println!(" ✗");
-                fail += 1;
-            }
+        print!("\r  [{}/{}] [{}{}] {:3}% Building: {}", 
+            i + 1, total, bar, empty, pct, truncate(name, 30));
+        use std::io::Write;
+        std::io::stdout().flush().ok();
+        
+        if build_package(pkg, &build_dir, &sources_dir, &lpm_pkgs, jobs, source) {
+            success += 1;
+        } else {
+            fail += 1;
         }
     }
 
     // Create stage3 tarball
-    println!("\n{}", "=== Creating Stage3 Tarball ===");
-    let tarball = format!("{}/lucyos-stage3-{}.tar.xz", build_dir, chrono::Local::now().format("%Y%m%d"));
+    println!("\n\n{}", "=== Creating Stage3 Tarball ===");
+    let tarball = format!("{}/lpm-stage3-{}.tar.xz", build_dir, chrono::Local::now().format("%Y%m%d"));
     
-    let result = Command::new("tar")
-        .args(["-C", &format!("{}/rootfs", build_dir), "-cJf", &tarball, "."])
-        .status();
-    
-    match result {
-        Ok(s) if s.success() => {
-            if let Ok(meta) = std::fs::metadata(&tarball) {
-                let size_mb = meta.len() as f64 / 1_048_576.0;
-                println!("  Stage3 tarball: {}", tarball);
-                println!("  Size: {:.2} MB", size_mb);
-            }
+    let rootfs = format!("{}/rootfs", build_dir);
+    if std::path::Path::new(&rootfs).exists() {
+        let _ = Command::new("tar")
+            .args(["-C", &rootfs, "-cJf", &tarball, "."])
+            .status();
+        
+        if let Ok(meta) = std::fs::metadata(&tarball) {
+            let size_mb = meta.len() as f64 / 1_048_576.0;
+            println!("  ✓ {}", tarball);
+            println!("  Size: {:.2} MB\n", size_mb);
         }
-        _ => println!("  [WARN] Could not create tarball (rootfs may be empty)"),
+    } else {
+        println!("  ⊘ Rootfs empty, skipping tarball\n");
     }
 
     // Summary
-    println!("\n{}", "╔══════════════════════════════════════════════════════════════╗");
+    println!("{}", "╔══════════════════════════════════════════════════════════════╗");
     println!("║                      Build Complete                          ║");
     println!("╚══════════════════════════════════════════════════════════════╝");
-    println!("\n  Success: {}  |  Failed: {}", success, fail);
+    println!("\n  ✓ Success: {}  |  ✗ Failed: {}", success, fail);
     println!("  Build dir: {}\n", build_dir);
 }
 
-fn build_package(name: &str, build_dir: &str, sources_dir: &str, lucyos_pkgs: &str, jobs: u32) -> bool {
+fn get_package_list(stage: &str) -> Vec<(&'static str, &'static str, &'static str)> {
+    match stage {
+        "cross" => vec![
+            ("binutils-pass1", "Binutils", "binutils"),
+            ("gcc-pass1", "GCC", "gcc"),
+            ("linux-headers", "Linux Headers", "linux"),
+            ("glibc", "Glibc", "glibc"),
+        ],
+        _ => vec![
+            ("binutils-pass1", "Binutils", "binutils"),
+            ("gcc-pass1", "GCC", "gcc"),
+            ("linux-headers", "Linux Headers", "linux"),
+            ("glibc", "Glibc", "glibc"),
+            ("m4", "M4", "m4"),
+            ("ncurses", "Ncurses", "ncurses"),
+            ("bash", "Bash", "bash"),
+            ("coreutils", "Coreutils", "coreutils"),
+            ("gzip", "Gzip", "gzip"),
+            ("make", "Make", "make"),
+        ],
+    }
+}
+
+fn build_package(name: &str, build_dir: &str, sources_dir: &str, lpm_pkgs: &str, jobs: u32, source: &str) -> bool {
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
     let script_path = cwd.join("output").join(name).join("init.sh");
     
+    // Find and extract source
+    if let Ok(entries) = std::fs::read_dir(sources_dir) {
+        for entry in entries.flatten() {
+            let filename = entry.file_name().to_string_lossy().to_string();
+            if filename.contains(source) {
+                let pkg_dir = format!("{}/{}", lpm_pkgs, name);
+                let src_dir = format!("{}/src", pkg_dir);
+                
+                // Create package directory
+                let _ = std::fs::create_dir_all(&src_dir);
+                let _ = std::fs::create_dir_all(format!("{}/build", pkg_dir));
+                
+                // Extract source
+                let src_path = entry.path();
+                let _ = Command::new("tar")
+                    .args(["-xf", &src_path.to_string_lossy(), "-C", &src_dir])
+                    .status();
+                break;
+            }
+        }
+    }
+    
     if !script_path.exists() {
-        return true; // Skip silently
+        return true;
     }
     
     let result = Command::new("bash")
         .arg(&script_path)
         .env("SOURCES", sources_dir)
         .env("ROOTFS", format!("{}/rootfs", build_dir))
-        .env("LUCYOS_PKGS", lucyos_pkgs)
+        .env("LPM_PKGS", lpm_pkgs)
         .env("JOBS", jobs.to_string())
         .current_dir(build_dir)
         .status();
     
     matches!(result, Ok(s) if s.success())
+}
+
+fn truncate(s: &str, max: usize) -> String {
+    if s.len() > max {
+        format!("{}...", &s[..max-3])
+    } else {
+        s.to_string()
+    }
 }
 
 async fn fetch_wget_list(url: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {

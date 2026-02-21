@@ -1,8 +1,8 @@
 use std::path::Path;
 
 pub fn run(directory: Option<String>) {
-    let dir = directory.unwrap_or_else(|| "lucyos_data".to_string());
-    let config_path = format!("{}/lucyos.toml", dir);
+    let dir = directory.unwrap_or_else(|| "lpm_data".to_string());
+    let config_path = format!("{}/lpm.toml", dir);
     let output_dir = format!("{}/output", dir);
 
     println!("Initializing Lucyos environment in directory: {}", dir);
@@ -87,5 +87,5 @@ fn print_config(config: &crate::config::LucyosConfig) {
     println!("  log_dir:        {:?}", config.log_dir);
     println!("  jobs:           {:?}", config.jobs);
     println!("  parallel_build: {:?}", config.parallel_build);
-    println!("\nRun 'lucyos generate' to create package scripts.");
+    println!("\nRun 'lpm generate' to create package scripts.");
 }

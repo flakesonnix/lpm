@@ -10,7 +10,7 @@ pub fn run(
 ) {
     let config_file = config_path.map(PathBuf::from).unwrap_or_else(|| {
         let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        PathBuf::from(format!("{}/.config/lucyos/lucyos.conf", home))
+        PathBuf::from(format!("{}/.config/lpm/lpm.conf", home))
     });
 
     // Ensure parent directory exists
@@ -95,13 +95,13 @@ pub fn run(
 
     // No arguments, show help
     println!("Usage:");
-    println!("  lucyos useflags --list                    List all USE flags");
-    println!("  lucyos useflags --enable FLAG             Enable a flag");
-    println!("  lucyos useflags --disable FLAG            Disable a flag");
-    println!("  lucyos useflags --package PKG:FLAGS       Set package flags");
+    println!("  lpm useflags --list                    List all USE flags");
+    println!("  lpm useflags --enable FLAG             Enable a flag");
+    println!("  lpm useflags --disable FLAG            Disable a flag");
+    println!("  lpm useflags --package PKG:FLAGS       Set package flags");
     println!("");
     println!("Examples:");
-    println!("  lucyos useflags --enable pulseaudio");
-    println!("  lucyos useflags --disable test");
-    println!("  lucyos useflags --package firefox:gtk3,-test,-optional");
+    println!("  lpm useflags --enable pulseaudio");
+    println!("  lpm useflags --disable test");
+    println!("  lpm useflags --package firefox:gtk3,-test,-optional");
 }

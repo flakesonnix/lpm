@@ -203,7 +203,7 @@ enum MessageType {
 impl App {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        let config_path = PathBuf::from(format!("{}/.config/lucyos/lucyos.conf", home));
+        let config_path = PathBuf::from(format!("{}/.config/lpm/lpm.conf", home));
 
         // Ensure config exists
         if let Some(parent) = config_path.parent() {
@@ -640,7 +640,7 @@ impl App {
         ];
 
         let tabs = Tabs::new(titles)
-            .block(Block::default().borders(Borders::ALL).title("LucyOS"))
+            .block(Block::default().borders(Borders::ALL).title("LPM"))
             .select(self.current_tab as usize)
             .style(Style::default().fg(Color::Cyan))
             .highlight_style(

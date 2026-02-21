@@ -31,7 +31,7 @@ pub fn run() {
 
         attron(A_BOLD() | COLOR_PAIR(1));
         mvprintw(1, 2, "==========================================");
-        mvprintw(2, 2, "         LucyOS Setup Wizard");
+        mvprintw(2, 2, "         LPM Setup Wizard");
         mvprintw(3, 2, "==========================================");
         attroff(A_BOLD() | COLOR_PAIR(1));
 
@@ -98,15 +98,15 @@ fn handle_selection(selected: usize) {
         }
         1 => {
             println!("\nGenerating packages...\n");
-            println!("  Use 'lucyos generate' to generate packages");
+            println!("  Use 'lpm generate' to generate packages");
         }
         2 => {
             println!("\nCreating stage3 tarball...\n");
-            println!("  Use 'lucyos stage3' to create stage3 tarball");
+            println!("  Use 'lpm stage3' to create stage3 tarball");
         }
         3 => {
             println!("\nBuilding stage3...\n");
-            println!("  Use 'lucyos build' to build a Gentoo-style stage3");
+            println!("  Use 'lpm build' to build a Gentoo-style stage3");
         }
         4 => check_dependencies(),
         5 => view_config(),

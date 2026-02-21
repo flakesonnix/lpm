@@ -1,4 +1,4 @@
-# LucyOS - LFS/BLFS Package Builder
+# LPM - LFS/BLFS Package Builder
 
 A Rust-based tool for building Linux From Scratch (LFS) and Beyond LFS (BLFS) packages with automatic dependency resolution.
 
@@ -15,10 +15,10 @@ A Rust-based tool for building Linux From Scratch (LFS) and Beyond LFS (BLFS) pa
 
 ```bash
 cargo build --release
-sudo cp target/release/lucyos /usr/local/bin/
+sudo cp target/release/lpm /usr/local/bin/
 
 # Install shell completion
-lucyos completion --shell bash > ~/.local/share/bash-completion/completions/lucyos
+lpm completion --shell bash > ~/.local/share/bash-completion/completions/lpm
 ```
 
 ## Quick Start
@@ -26,106 +26,106 @@ lucyos completion --shell bash > ~/.local/share/bash-completion/completions/lucy
 ### 1. Initialize a project
 
 ```bash
-lucyos init --directory ~/my-lfs
+lpm init --directory ~/my-lfs
 cd ~/my-lfs
 ```
 
 ### 2. Generate package scripts
 
 ```bash
-lucyos generate
+lpm generate
 ```
 
 ### 3. Resolve dependencies for a package
 
 ```bash
 # Resolve Firefox dependencies
-lucyos resolve --url xsoft/firefox.html
+lpm resolve --url xsoft/firefox.html
 
-# This will create a dependency list at ~/LucyOS/build/dependencies.txt
+# This will create a dependency list at ~/LPM/build/dependencies.txt
 ```
 
 ### 4. Build packages
 
 ```bash
 # Build all packages
-lucyos build --stage all --jobs 8
+lpm build --stage all --jobs 8
 
 # Build and create stage3 tarball
-lucyos build --stage all --jobs 8 --stage3
+lpm build --stage all --jobs 8 --stage3
 ```
 
 ## Commands
 
-### `lucyos init`
-Initialize a new LucyOS project.
+### `lpm init`
+Initialize a new LPM project.
 
 ```bash
-lucyos init --directory /path/to/project
+lpm init --directory /path/to/project
 ```
 
-### `lucyos generate`
+### `lpm generate`
 Generate build scripts for all LFS packages.
 
 ```bash
-lucyos generate
+lpm generate
 ```
 
-### `lucyos resolve`
+### `lpm resolve`
 Resolve dependencies for BLFS packages.
 
 ```bash
 # Basic usage
-lucyos resolve --url xsoft/firefox.html
+lpm resolve --url xsoft/firefox.html
 
 # With custom options
-lucyos resolve --url xsoft/firefox.html \
+lpm resolve --url xsoft/firefox.html \
   --dir /custom/build \
   --jobs 8 \
   --include-optional
 ```
 
-### `lucyos build`
+### `lpm build`
 Build LFS/BLFS packages.
 
 ```bash
 # Build specific stage
-lucyos build --stage cross --jobs 4
-lucyos build --stage temp --jobs 4
-lucyos build --stage chroot --jobs 4
-lucyos build --stage final --jobs 4
+lpm build --stage cross --jobs 4
+lpm build --stage temp --jobs 4
+lpm build --stage chroot --jobs 4
+lpm build --stage final --jobs 4
 
 # Build all stages
-lucyos build --stage all --jobs 8
+lpm build --stage all --jobs 8
 
 # Build with stage3 tarball
-lucyos build --stage all --jobs 8 --stage3
+lpm build --stage all --jobs 8 --stage3
 ```
 
-### `lucyos stage3`
+### `lpm stage3`
 Create a stage3 tarball from generated packages.
 
 ```bash
-lucyos stage3
+lpm stage3
 ```
 
-### `lucyos completion`
+### `lpm completion`
 Generate shell completion scripts.
 
 ```bash
 # Bash
-lucyos completion --shell bash > ~/.local/share/bash-completion/completions/lucyos
+lpm completion --shell bash > ~/.local/share/bash-completion/completions/lpm
 
 # Zsh
-lucyos completion --shell zsh > ~/.zsh/completion/_lucyos
+lpm completion --shell zsh > ~/.zsh/completion/_lpm
 
 # Fish
-lucyos completion --shell fish > ~/.config/fish/completions/lucyos.fish
+lpm completion --shell fish > ~/.config/fish/completions/lpm.fish
 ```
 
 ## Dependency Resolution
 
-LucyOS can automatically resolve dependencies from BLFS:
+LPM can automatically resolve dependencies from BLFS:
 
 - Fetches package pages from linuxfromscratch.org
 - Parses required and recommended dependencies
@@ -137,7 +137,7 @@ LucyOS can automatically resolve dependencies from BLFS:
 
 ```bash
 # 1. Resolve dependencies
-lucyos resolve --url xsoft/firefox.html
+lpm resolve --url xsoft/firefox.html
 
 # Output:
 # === Build Order ===
@@ -147,13 +147,13 @@ lucyos resolve --url xsoft/firefox.html
 #   3. multimedia/dav1d
 #   ...
 
-# 2. The dependency list is saved to ~/LucyOS/build/dependencies.txt
+# 2. The dependency list is saved to ~/LPM/build/dependencies.txt
 
 # 3. Generate build scripts for resolved packages
 # (You would need to integrate this with your build system)
 
 # 4. Build
-lucyos build --stage all --stage3
+lpm build --stage all --stage3
 ```
 
 ## Build Stages
@@ -171,10 +171,10 @@ Create a Gentoo-style stage3 tarball:
 
 ```bash
 # During build
-lucyos build --stage final --stage3
+lpm build --stage final --stage3
 
 # Or separately
-lucyos stage3
+lpm stage3
 ```
 
 The tarball includes:
@@ -188,7 +188,7 @@ The tarball includes:
 Build configuration is stored in `BuildConfig`:
 
 ```rust
-build_dir: $HOME/LucyOS/build
+build_dir: $HOME/LPM/build
 rootfs: $build_dir/rootfs
 sources: $build_dir/sources
 logs: $build_dir/logs
@@ -199,7 +199,7 @@ jobs: 4
 ## Project Structure
 
 ```
-lucyos/
+lpm/
 ├── src/
 │   ├── commands/         # CLI commands
 │   │   ├── build.rs      # Build command
@@ -269,7 +269,7 @@ MIT License
 ## Troubleshooting
 
 ### "Output directory not found"
-Run `lucyos generate` first to create package scripts.
+Run `lpm generate` first to create package scripts.
 
 ### "Failed to resolve dependencies"
 - Check internet connection

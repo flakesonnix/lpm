@@ -36,9 +36,9 @@ impl Cache {
     }
 
     fn get_cache_dir() -> PathBuf {
-        directories::ProjectDirs::from("ai", "lucyos", "lucyos")
+        directories::ProjectDirs::from("ai", "lpm", "lpm")
             .map(|dirs| dirs.cache_dir().to_path_buf())
-            .unwrap_or_else(|| PathBuf::from(".lucyos/cache"))
+            .unwrap_or_else(|| PathBuf::from(".lpm/cache"))
     }
 
     fn url_to_filename(url: &str) -> String {

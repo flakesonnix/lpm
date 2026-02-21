@@ -11,7 +11,7 @@ pub async fn run(
     dry_run: bool,
 ) {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let build_dir = dir.unwrap_or_else(|| format!("{}/LucyOS/build", home));
+    let build_dir = dir.unwrap_or_else(|| format!("{}/LPM/build", home));
     let dep_file = file.unwrap_or_else(|| format!("{}/dependencies.txt", build_dir));
 
     println!("{}", "=== Batch Package Builder ===");
@@ -38,7 +38,7 @@ pub async fn run(
         }
         Err(e) => {
             eprintln!("  [FAIL] Failed to read dependency file: {}", e);
-            eprintln!("  [INFO] Run 'lucyos resolve' first to generate dependencies");
+            eprintln!("  [INFO] Run 'lpm resolve' first to generate dependencies");
             return;
         }
     };
@@ -181,14 +181,14 @@ async fn build_package(pkg: &str, build_dir: &str, jobs: u32) -> bool {
 
     // Check if build script exists
     if !std::path::Path::new(&script_path).exists() {
-        // Try to find in output directory (from lucyos generate)
+        // Try to find in output directory (from lpm generate)
         let alt_script = format!("output/{}/init.sh", pkg_name);
         if std::path::Path::new(&alt_script).exists() {
             return execute_build_script(&alt_script, &log_path, jobs).await;
         }
 
         eprintln!("        [WARN] No build script found for {}", pkg_name);
-        eprintln!("        [INFO] Run 'lucyos generate' to create build scripts");
+        eprintln!("        [INFO] Run 'lpm generate' to create build scripts");
         
         // For now, skip packages without build scripts
         // In the future, we could try to fetch from BLFS
@@ -231,7 +231,7 @@ async fn execute_build_script(script_path: &str, log_path: &str, jobs: u32) -> b
 
 fn create_stage3_tarball(build_dir: &str) {
     let rootfs = format!("{}/rootfs", build_dir);
-    let tarball = format!("{}/lucyos-stage3-{}.tar.xz", 
+    let tarball = format!("{}/lpm-stage3-{}.tar.xz", 
         build_dir,
         chrono::Local::now().format("%Y%m%d")
     );

@@ -1,13 +1,13 @@
-# LucyOS Bash Completion
+# LPM Bash Completion
 
-To enable bash completion for lucyos, run:
+To enable bash completion for lpm, run:
 
 ```bash
 # Generate and save completion script
-lucyos completion --shell bash > ~/.local/share/bash-completion/completions/lucyos
+lpm completion --shell bash > ~/.local/share/bash-completion/completions/lpm
 
 # Or for system-wide installation (requires root)
-sudo lucyos completion --shell bash > /usr/share/bash-completion/completions/lucyos
+sudo lpm completion --shell bash > /usr/share/bash-completion/completions/lpm
 ```
 
 Then reload your shell or run:
@@ -17,21 +17,21 @@ source ~/.bashrc
 
 ## Other Shells
 
-LucyOS supports completion for multiple shells:
+LPM supports completion for multiple shells:
 
 ### Zsh
 ```bash
-lucyos completion --shell zsh > ~/.zsh/completion/_lucyos
+lpm completion --shell zsh > ~/.zsh/completion/_lpm
 ```
 
 ### Fish
 ```bash
-lucyos completion --shell fish > ~/.config/fish/completions/lucyos.fish
+lpm completion --shell fish > ~/.config/fish/completions/lpm.fish
 ```
 
 ### PowerShell
 ```powershell
-lucyos completion --shell powershell > lucyos.ps1
+lpm completion --shell powershell > lpm.ps1
 ```
 
-After generating, you'll have full tab completion for all lucyos commands and options!
+After generating, you'll have full tab completion for all lpm commands and options!

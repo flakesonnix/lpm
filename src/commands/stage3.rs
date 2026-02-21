@@ -3,7 +3,7 @@ use std::path::Path;
 
 pub fn run() {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let build_dir = format!("{}/LucyOS/build", home);
+    let build_dir = format!("{}/LPM/build", home);
     let stage3_dir = format!("{}/stage3", build_dir);
 
     let project_root = std::env::current_dir()
@@ -12,7 +12,7 @@ pub fn run() {
         .to_string();
 
     let output_dir = format!("{}/output", project_root);
-    let stage3_tarball = format!("{}/lucyos-stage3.tar.xz", stage3_dir);
+    let stage3_tarball = format!("{}/lpm-stage3.tar.xz", stage3_dir);
 
     println!("{}", "Creating stage3 tarball...");
     println!("  Build directory: {}", build_dir);
@@ -22,7 +22,7 @@ pub fn run() {
 
     if !Path::new(&output_dir).exists() {
         eprintln!("  [FAIL] Output directory not found: {}", output_dir);
-        eprintln!("  [INFO] Run 'lucyos generate' first to create packages.");
+        eprintln!("  [INFO] Run 'lpm generate' first to create packages.");
         return;
     }
 

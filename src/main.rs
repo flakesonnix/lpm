@@ -26,7 +26,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Initialize the lucyos project
+    /// Initialize the lpm project
     Init {
         /// Optional directory to create/init
         #[arg(short, long)]
@@ -40,7 +40,7 @@ enum Commands {
     Setup,
     /// Build a Gentoo-style stage3 from LFS packages
     Build {
-        /// Build directory (default: $HOME/LucyOS/build)
+        /// Build directory (default: $HOME/LPM/build)
         #[arg(short, long)]
         dir: Option<String>,
         /// Number of parallel jobs
@@ -64,7 +64,7 @@ enum Commands {
         /// BLFS package URL (e.g., xsoft/firefox.html)
         #[arg(short, long)]
         url: String,
-        /// Build directory (default: $HOME/LucyOS/build)
+        /// Build directory (default: $HOME/LPM/build)
         #[arg(short, long)]
         dir: Option<String>,
         /// Number of parallel jobs
@@ -100,10 +100,10 @@ enum Commands {
     },
     /// Build packages from dependency list
     BuildDeps {
-        /// Dependency list file (default: $HOME/LucyOS/build/dependencies.txt)
+        /// Dependency list file (default: $HOME/LPM/build/dependencies.txt)
         #[arg(short, long)]
         file: Option<String>,
-        /// Build directory (default: $HOME/LucyOS/build)
+        /// Build directory (default: $HOME/LPM/build)
         #[arg(short, long)]
         dir: Option<String>,
         /// Number of parallel jobs
@@ -126,13 +126,13 @@ enum Commands {
     Tui,
     /// Download MLFS source packages
     Download {
-        /// Build directory (default: $HOME/LucyOS/build)
+        /// Build directory (default: $HOME/LPM/build)
         #[arg(short, long)]
         dir: Option<String>,
     },
     /// Full build: download sources, generate scripts, and build stage3
     FullBuild {
-        /// Build directory (default: $HOME/LucyOS/build)
+        /// Build directory (default: $HOME/LPM/build)
         #[arg(short, long)]
         dir: Option<String>,
         /// Number of parallel jobs
@@ -188,7 +188,7 @@ async fn main() {
                     std::process::exit(1);
                 }
             };
-            generate(shell_type, &mut cmd, "lucyos", &mut std::io::stdout());
+            generate(shell_type, &mut cmd, "lpm", &mut std::io::stdout());
         }
         Commands::Resolve { url, dir, jobs, include_optional, use_config, profile } => {
             commands::resolve(url, dir, jobs, include_optional, use_config, profile).await;

@@ -1,7 +1,10 @@
 [package]
-name = "lucyos"
+name = "lpm"
 version = "0.1.0"
 edition = "2021"
+description = "LucyOS Package Manager - Build LFS/MLFS packages with dependency resolution"
+authors = ["LucyOS Team"]
+license = "MIT"
 
 [dependencies]
 reqwest = { version = "0.12", features = ["json"] }

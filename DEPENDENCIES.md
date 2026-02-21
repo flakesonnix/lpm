@@ -1,6 +1,6 @@
 # Dependency Resolving
 
-LucyOS includes a powerful dependency resolver that can automatically fetch and resolve package dependencies from BLFS (Beyond Linux From Scratch).
+LPM includes a powerful dependency resolver that can automatically fetch and resolve package dependencies from BLFS (Beyond Linux From Scratch).
 
 ## Features
 
@@ -16,23 +16,23 @@ LucyOS includes a powerful dependency resolver that can automatically fetch and 
 
 ```bash
 # Resolve dependencies for Firefox
-lucyos resolve --url xsoft/firefox.html
+lpm resolve --url xsoft/firefox.html
 
 # Resolve dependencies with full URL
-lucyos resolve --url https://www.linuxfromscratch.org/blfs/view/svn/xsoft/firefox.html
+lpm resolve --url https://www.linuxfromscratch.org/blfs/view/svn/xsoft/firefox.html
 ```
 
 ### Advanced Options
 
 ```bash
 # Include optional dependencies
-lucyos resolve --url xsoft/firefox.html --include-optional
+lpm resolve --url xsoft/firefox.html --include-optional
 
 # Specify build directory
-lucyos resolve --url xsoft/firefox.html --dir /path/to/build
+lpm resolve --url xsoft/firefox.html --dir /path/to/build
 
 # Use more parallel jobs
-lucyos resolve --url xsoft/firefox.html --jobs 8
+lpm resolve --url xsoft/firefox.html --jobs 8
 ```
 
 ## Example Output
@@ -40,7 +40,7 @@ lucyos resolve --url xsoft/firefox.html --jobs 8
 ```
 === BLFS Dependency Resolver ===
   Package URL: xsoft/firefox.html
-  Build directory: /home/user/LucyOS/build
+  Build directory: /home/user/LPM/build
   Jobs: 4
   Include optional: false
 
@@ -61,7 +61,7 @@ Total packages to build: 32
 
 === Ready to Build ===
 To build these packages, run:
-  lucyos build --dir /home/user/LucyOS/build --jobs 4
+  lpm build --dir /home/user/LPM/build --jobs 4
 ```
 
 ## How It Works
@@ -90,13 +90,13 @@ After resolving dependencies, you can build all packages:
 
 ```bash
 # Resolve and get build order
-lucyos resolve --url xsoft/firefox.html
+lpm resolve --url xsoft/firefox.html
 
 # Then build
-lucyos build --stage all
+lpm build --stage all
 
 # Or build with stage3 tarball
-lucyos build --stage all --stage3
+lpm build --stage all --stage3
 ```
 
 ## Technical Details
@@ -111,4 +111,4 @@ lucyos build --stage all --stage3
 - Requires internet connection to fetch BLFS pages
 - Some packages may have circular dependencies (warned but still resolved)
 - Optional dependencies not included by default (use `--include-optional`)
-- Build scripts need to be generated separately with `lucyos generate`
+- Build scripts need to be generated separately with `lpm generate`
