@@ -121,6 +121,8 @@ enum Commands {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Launch interactive TUI
+    Tui,
 }
 
 #[tokio::main]
@@ -174,6 +176,11 @@ async fn main() {
         }
         Commands::BuildDeps { file, dir, jobs, from, to, stage3, dry_run } => {
             commands::build_deps(file, dir, jobs, from, to, stage3, dry_run).await;
+        }
+        Commands::Tui => {
+            if let Err(e) = commands::tui() {
+                eprintln!("TUI error: {}", e);
+            }
         }
     }
 }

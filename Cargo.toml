@@ -14,6 +14,8 @@ clap = { version = "4.0", features = ["derive"] }
 clap_complete = "4.0"
 toml = "0.8"
 ncurses = "5.101"
+ratatui = "0.30"
+crossterm = "0.28"
 libc = "0.2"
 chrono = "0.4"
 sha2 = "0.10"
