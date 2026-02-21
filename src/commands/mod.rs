@@ -7,6 +7,7 @@ pub mod resolve;
 pub mod useflags;
 pub mod build_deps;
 pub mod tui;
+pub mod download;
 
 pub use init::run as init;
 pub use generate::run as generate;
@@ -17,3 +18,4 @@ pub use resolve::run as resolve;
 pub use useflags::run as useflags;
 pub use build_deps::run as build_deps;
 pub use tui::run as tui;
+pub use download::run as download;

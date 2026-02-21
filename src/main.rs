@@ -124,6 +124,12 @@ enum Commands {
     },
     /// Launch interactive TUI
     Tui,
+    /// Download MLFS source packages
+    Download {
+        /// Build directory (default: $HOME/LucyOS/build)
+        #[arg(short, long)]
+        dir: Option<String>,
+    },
 }
 
 #[tokio::main]
@@ -182,6 +188,9 @@ async fn main() {
             if let Err(e) = commands::tui() {
                 eprintln!("TUI error: {}", e);
             }
+        }
+        Commands::Download { dir } => {
+            commands::download(dir).await;
         }
     }
 }

@@ -176,29 +176,51 @@ impl Package {
 
         output.push_str("#!/bin/bash\n\n");
         output.push_str("set -e\n\n");
-        output.push_str(&format!("PKGDIR=\"{}\"\n\n", self.pkgdir));
+        output.push_str(&format!(
+            "PKGDIR=\"${{LUCYOS_PKGS:-/var/lib/lucyos/packages}}/{}\"\n",
+            self.name
+        ));
+        output.push_str("SOURCES=\"${SOURCES:-$HOME/LucyOS/build/sources}\"\n");
+        output.push_str("ROOTFS=\"${ROOTFS:-$HOME/LucyOS/build/rootfs}\"\n");
+        output.push_str("LOGS=\"${LOGS:-$HOME/LucyOS/build/logs}\"\n");
+        output.push_str("LFS=\"${LFS:-$HOME/LucyOS/build/lfs}\"\n");
+        output.push_str("JOBS=\"${JOBS:-4}\"\n\n");
 
         output.push_str("init_pkgdir() {\n");
-        output.push_str("    local pkgdir=${1:-$PKGDIR}\n\n");
-        output.push_str("    echo \"Initializing package directory: $pkgdir\"\n\n");
-        output.push_str("    mkdir -p \"$pkgdir\"/{src,pkg}\n");
-        output.push_str("    mkdir -p \"$pkgdir\"/{build,logs,cache}\n\n");
-        output.push_str("    echo \"Package directory initialized at: $pkgdir\"\n");
-        output.push_str("    echo \"  - src/   : source files go here\"\n");
-        output.push_str("    echo \"  - pkg/   : packaged files go here\"\n");
-        output.push_str("    echo \"  - build/ : build temporary files\"\n");
-        output.push_str("    echo \"  - logs/  : build logs\"\n");
-        output.push_str("    echo \"  - cache/ : cached dependencies\"\n");
+        output.push_str("    mkdir -p \"$PKGDIR\"/{src,pkg,build,logs}\n");
         output.push_str("}\n\n");
 
-        output.push_str("clean_pkgdir() {\n");
-        output.push_str("    local pkgdir=${1:-$PKGDIR}\n\n");
-        output.push_str("    echo \"Cleaning package directory: $pkgdir\"\n");
-        output.push_str("    rm -rf \"$pkgdir\"/{src,pkg,build,logs,cache}/*\n");
+        output.push_str("log() {\n");
+        output.push_str(&format!(
+            "    echo \"[$(date '+%H:%M:%S')] $1\" | tee -a \"$LOGS/{}.log\"\n",
+            self.name
+        ));
         output.push_str("}\n\n");
 
-        output.push_str("# Create package directories if not exists\n");
+        // Add stage commands
+        if !self.stages.is_empty() {
+            output.push_str("build() {\n");
+            output.push_str("    cd \"$PKGDIR/build\"\n\n");
+
+            for stage in &self.stages {
+                for cmd in &stage.commands {
+                    output.push_str("    ");
+                    output.push_str(&cmd.original);
+                    output.push('\n');
+                }
+            }
+
+            output.push_str("}\n\n");
+        }
+
+        output.push_str("# Main\n");
         output.push_str("init_pkgdir\n");
+
+        if !self.stages.is_empty() {
+            output.push_str("log \"Starting build...\"\n");
+            output.push_str("build\n");
+            output.push_str("log \"Build complete!\"\n");
+        }
 
         output
     }
