@@ -15,6 +15,129 @@ use ratatui::{
 use std::io;
 use std::path::PathBuf;
 
+// Common BLFS packages organized by category
+const BLFS_PACKAGES: &[&str] = &[
+    // xsoft - Graphical Web Browsers & Office
+    "xsoft/firefox",
+    "xsoft/chromium",
+    "xsoft/thunderbird",
+    "xsoft/libreoffice",
+    "xsoft/abiword",
+    "xsoft/gnumeric",
+    "xsoft/inkscape",
+    "xsoft/gimp",
+    "xsoft/vlc",
+    "xsoft/xdg-utils",
+    // general - General utilities
+    "general/cmake",
+    "general/curl",
+    "general/wget",
+    "general/git",
+    "general/subversion",
+    "general/llvm",
+    "general/clang",
+    "general/rust",
+    "general/python-modules",
+    "general/python3",
+    "general/perl-modules",
+    "general/perl",
+    "general/nodejs",
+    "general/ruby",
+    "general/go",
+    "general/vala",
+    "general/libxml2",
+    "general/libxslt",
+    "general/libarchive",
+    "general/openssl",
+    "general/glib2",
+    "general/dbus",
+    "general/icu",
+    "general/boost",
+    "general/qt6",
+    "general/qt5",
+    "general/gtk3",
+    "general/gtk4",
+    "general/cairo",
+    "general/pango",
+    "general/fontconfig",
+    "general/freetype2",
+    "general/harfbuzz",
+    "general/libjpeg",
+    "general/libpng",
+    "general/libtiff",
+    "general/giflib",
+    "general/nasm",
+    "general/yasm",
+    "general/cbindgen",
+    "general/which",
+    "general/libuv",
+    "general/libevent",
+    "general/libpsl",
+    "general/libssh2",
+    "general/libwebp",
+    "general/speex",
+    "general/flac",
+    "general/libvorbis",
+    "general/opus",
+    // multimedia - Multimedia libraries
+    "multimedia/alsa-lib",
+    "multimedia/pulseaudio",
+    "multimedia/pipewire",
+    "multimedia/ffmpeg",
+    "multimedia/gstreamer10",
+    "multimedia/gst10-plugins-base",
+    "multimedia/gst10-plugins-good",
+    "multimedia/gst10-plugins-bad",
+    "multimedia/libvpx",
+    "multimedia/libaom",
+    "multimedia/dav1d",
+    "multimedia/x264",
+    "multimedia/x265",
+    "multimedia/lame",
+    "multimedia/libsndfile",
+    // postlfs - Post LFS packages
+    "postlfs/nss",
+    "postlfs/nspr",
+    "postlfs/openssl",
+    "postlfs/gnutls",
+    "postlfs/linux-pam",
+    "postlfs/shadow",
+    "postlfs/polkit",
+    "postlfs/elogind",
+    "postlfs/make-ca",
+    "postlfs/p11-kit",
+    // basicnet - Basic networking
+    "basicnet/curl",
+    "basicnet/wget",
+    "basicnet/openssh",
+    "basicnet/rsync",
+    "basicnet/libevent",
+    "basicnet/nghttp2",
+    "basicnet/c-ares",
+    // x - X Window System
+    "x/gtk3",
+    "x/gtk4",
+    "x/libnotify",
+    "x/startup-notification",
+    "x/mesa",
+    "x/xorg-server",
+    "x/x7lib",
+    "x/xkeyboard-config",
+    // pst - Printing, scanning, typesetting
+    "pst/cups",
+    "pst/docbook",
+    "pst/docbook-xsl",
+    "pst/xmlto",
+    // gnome - GNOME packages
+    "gnome/libsecret",
+    "gnome/gsettings-desktop-schemas",
+    // server - Server software
+    "server/apache",
+    "server/openssh",
+    "server/openldap",
+    "server/postgresql",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Tab {
     Main,
@@ -53,6 +176,11 @@ pub struct App {
     resolve_input_active: bool,
     resolve_optional: bool,
     resolve_results: Vec<String>,
+
+    // Autocomplete
+    autocomplete_suggestions: Vec<String>,
+    autocomplete_selected: Option<usize>,
+    autocomplete_active: bool,
 
     // Build
     build_progress: u16,
@@ -118,6 +246,9 @@ impl App {
             resolve_input_active: false,
             resolve_optional: false,
             resolve_results: Vec::new(),
+            autocomplete_suggestions: Vec::new(),
+            autocomplete_selected: None,
+            autocomplete_active: false,
             build_progress: 0,
             build_current: String::new(),
             build_total: 0,
@@ -355,17 +486,66 @@ impl App {
     fn handle_resolve_input(&mut self, key: KeyCode) {
         if self.resolve_input_active {
             match key {
-                KeyCode::Esc => self.resolve_input_active = false,
+                KeyCode::Esc => {
+                    self.resolve_input_active = false;
+                    self.autocomplete_active = false;
+                    self.autocomplete_suggestions.clear();
+                }
+                KeyCode::Tab => {
+                    // Accept current autocomplete suggestion
+                    if self.autocomplete_active {
+                        if let Some(idx) = self.autocomplete_selected {
+                            if let Some(suggestion) = self.autocomplete_suggestions.get(idx) {
+                                self.resolve_url = suggestion.to_string();
+                                self.autocomplete_active = false;
+                                self.autocomplete_suggestions.clear();
+                            }
+                        }
+                    }
+                }
+                KeyCode::Down => {
+                    // Navigate autocomplete suggestions
+                    if self.autocomplete_active && !self.autocomplete_suggestions.is_empty() {
+                        let next = self.autocomplete_selected.map_or(0, |i| {
+                            if i < self.autocomplete_suggestions.len() - 1 {
+                                i + 1
+                            } else {
+                                i
+                            }
+                        });
+                        self.autocomplete_selected = Some(next);
+                    }
+                }
+                KeyCode::Up => {
+                    // Navigate autocomplete suggestions
+                    if self.autocomplete_active && !self.autocomplete_suggestions.is_empty() {
+                        let prev =
+                            self.autocomplete_selected
+                                .map_or(0, |i| if i > 0 { i - 1 } else { 0 });
+                        self.autocomplete_selected = Some(prev);
+                    }
+                }
                 KeyCode::Backspace => {
                     self.resolve_url.pop();
+                    self.update_autocomplete();
                 }
                 KeyCode::Enter => {
+                    // If autocomplete is active, accept the selection
+                    if self.autocomplete_active && self.autocomplete_selected.is_some() {
+                        if let Some(idx) = self.autocomplete_selected {
+                            if let Some(suggestion) = self.autocomplete_suggestions.get(idx) {
+                                self.resolve_url = suggestion.to_string();
+                            }
+                        }
+                    }
                     self.resolve_input_active = false;
-                    // Start resolution (would be async in real app)
+                    self.autocomplete_active = false;
+                    self.autocomplete_suggestions.clear();
                     self.set_message("Resolution started...", MessageType::Info);
                 }
                 KeyCode::Char(c) => {
                     self.resolve_url.push(c);
+                    self.update_autocomplete();
                 }
                 _ => {}
             }
@@ -375,12 +555,43 @@ impl App {
         match key {
             KeyCode::Char('i') | KeyCode::Enter => {
                 self.resolve_input_active = true;
+                self.update_autocomplete();
             }
             KeyCode::Char('o') => {
                 self.resolve_optional = !self.resolve_optional;
             }
             _ => {}
         }
+    }
+
+    fn update_autocomplete(&mut self) {
+        let input = self
+            .resolve_url
+            .trim_end_matches(".html")
+            .trim_end_matches('/');
+
+        if input.is_empty() {
+            self.autocomplete_active = false;
+            self.autocomplete_suggestions.clear();
+            self.autocomplete_selected = None;
+            return;
+        }
+
+        let input_lower = input.to_lowercase();
+
+        self.autocomplete_suggestions = BLFS_PACKAGES
+            .iter()
+            .filter(|pkg| pkg.to_lowercase().contains(&input_lower))
+            .take(10)
+            .map(|s| s.to_string())
+            .collect();
+
+        self.autocomplete_active = !self.autocomplete_suggestions.is_empty();
+        self.autocomplete_selected = if self.autocomplete_active {
+            Some(0)
+        } else {
+            None
+        };
     }
 
     fn handle_build_input(&mut self, key: KeyCode) {
@@ -523,7 +734,7 @@ impl App {
     fn render_resolve(&self, f: &mut Frame, area: Rect) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(5), Constraint::Min(2)])
+            .constraints([Constraint::Length(8), Constraint::Min(2)])
             .split(area);
 
         // Input area
@@ -531,7 +742,7 @@ impl App {
             format!("{}_", self.resolve_url)
         } else {
             if self.resolve_url.is_empty() {
-                "Enter package URL (e.g., xsoft/firefox.html)".to_string()
+                "Enter package (e.g., xsoft/firefox)".to_string()
             } else {
                 self.resolve_url.clone()
             }
@@ -540,9 +751,42 @@ impl App {
         let input = Paragraph::new(url_display).block(
             Block::default()
                 .borders(Borders::ALL)
-                .title("Package URL (i to edit)"),
+                .title("Package (i to edit, Tab to autocomplete)"),
         );
         f.render_widget(input, chunks[0]);
+
+        // Autocomplete suggestions
+        if self.autocomplete_active && !self.autocomplete_suggestions.is_empty() {
+            let suggestions: Vec<ListItem> = self
+                .autocomplete_suggestions
+                .iter()
+                .enumerate()
+                .map(|(i, suggestion)| {
+                    let style = if Some(i) == self.autocomplete_selected {
+                        Style::default()
+                            .fg(Color::Yellow)
+                            .add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Gray)
+                    };
+                    ListItem::new(Line::from(Span::styled(suggestion, style)))
+                })
+                .collect();
+
+            let suggestions_list = List::new(suggestions).block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title("Suggestions (↑↓ navigate, Tab accept)"),
+            );
+
+            let suggestions_area = Rect::new(
+                chunks[0].x,
+                chunks[0].y + 3,
+                chunks[0].width,
+                std::cmp::min(self.autocomplete_suggestions.len() as u16 + 2, 5),
+            );
+            f.render_widget(suggestions_list, suggestions_area);
+        }
 
         // Options
         let optional_text = format!(
@@ -556,7 +800,7 @@ impl App {
         .block(Block::default().borders(Borders::ALL));
         f.render_widget(
             options,
-            Rect::new(chunks[0].x, chunks[0].y + 3, chunks[0].width, 2),
+            Rect::new(chunks[0].x, chunks[0].y + 6, chunks[0].width, 2),
         );
 
         // Results

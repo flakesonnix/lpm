@@ -77,8 +77,11 @@ impl DependencyResolver {
             return path.to_string();
         }
         
+        // Remove .html suffix if present, then add it back
+        let clean_path = path.trim_end_matches(".html");
+        
         // Build URL with detected version
-        format!("{}/{}/{}", self.base_url, self.version, path)
+        format!("{}/{}/{}.html", self.base_url, self.version, clean_path)
     }
 
     pub async fn resolve(&mut self, package_url: &str, include_optional: bool) -> Result<Vec<String>, Box<dyn std::error::Error>> {

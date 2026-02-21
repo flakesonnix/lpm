@@ -46,7 +46,8 @@ pub async fn run(
     let full_url = if url.starts_with("http") {
         url.clone()
     } else {
-        format!("https://www.linuxfromscratch.org/blfs/view/svn/{}", url)
+        // Don't add .html here - let build_url handle it
+        url.clone()
     };
 
     println!("{}", "Resolving dependencies...");
