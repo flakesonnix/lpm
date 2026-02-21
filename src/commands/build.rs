@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::fs;
 use crate::privilege;
@@ -268,9 +268,11 @@ async fn build_all(config: &BuildConfig) {
 }
 
 async fn build_package(name: &str, config: &BuildConfig) -> bool {
-    let script_path = format!("output/{}/init.sh", name);
+    // Get absolute path to script from current working directory
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let script_path = cwd.join("output").join(name).join("init.sh");
     
-    if !Path::new(&script_path).exists() {
+    if !script_path.exists() {
         eprintln!("  [WARN] No build script found for {}, skipping", name);
         return true; // Continue even if script doesn't exist
     }
