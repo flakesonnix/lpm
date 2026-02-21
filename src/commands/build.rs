@@ -275,6 +275,9 @@ async fn build_package(name: &str, config: &BuildConfig) -> bool {
         return true; // Continue even if script doesn't exist
     }
     
+    // Set package directory inside build directory
+    let lucyos_pkgs = format!("{}/packages", config.build_dir);
+    
     // Execute the build script
     let result = Command::new("bash")
         .arg(&script_path)
@@ -283,6 +286,8 @@ async fn build_package(name: &str, config: &BuildConfig) -> bool {
         .env("ROOTFS", &config.rootfs)
         .env("SOURCES", &config.sources)
         .env("LOGS", &config.logs)
+        .env("LUCYOS_PKGS", &lucyos_pkgs)
+        .env("PKGDIR", format!("{}/{}", lucyos_pkgs, name))
         .current_dir(&config.build_dir)
         .status();
     

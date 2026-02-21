@@ -65,7 +65,7 @@ impl Package {
             makedepends: Vec::new(),
             source: Vec::new(),
             stages: Vec::new(),
-            pkgdir: format!("/var/lib/lucyos/packages/{}", name),
+            pkgdir: format!("${{LUCYOS_PKGS:-/var/lib/lucyos/packages}}/{}", name),
         }
     }
 
