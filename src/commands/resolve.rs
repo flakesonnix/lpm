@@ -62,7 +62,7 @@ pub async fn run(
             // Filter packages based on USE flags
             let filtered_packages: Vec<String> = packages.into_iter().filter(|pkg| {
                 let pkg_name = pkg.split('/').last().unwrap_or(pkg);
-                let flags = use_config.get_package_flags(pkg_name);
+                let _flags = use_config.get_package_flags(pkg_name);
                 
                 // Check if package should be included based on USE flags
                 // This is a simplified check - you can make it more sophisticated

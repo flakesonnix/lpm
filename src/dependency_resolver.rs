@@ -10,6 +10,7 @@ pub enum DependencyType {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct Package {
     pub name: String,
     pub version: String,
@@ -34,6 +35,7 @@ pub struct DependencyResolver {
     version: String,
 }
 
+#[allow(dead_code)]
 impl DependencyResolver {
     pub fn new() -> Self {
         Self {
@@ -300,4 +302,164 @@ impl DependencyResolver {
 pub async fn resolve_package(url: &str, include_optional: bool) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut resolver = DependencyResolver::new();
     resolver.resolve(url, include_optional).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_dependency_type_equality() {
+        assert_eq!(DependencyType::Required, DependencyType::Required);
+        assert_eq!(DependencyType::Recommended, DependencyType::Recommended);
+        assert_eq!(DependencyType::Optional, DependencyType::Optional);
+        assert_ne!(DependencyType::Required, DependencyType::Optional);
+    }
+
+    #[test]
+    fn test_dependency_type_hash() {
+        use std::collections::HashSet;
+        let mut set = HashSet::new();
+        set.insert(DependencyType::Required);
+        set.insert(DependencyType::Required);
+        assert_eq!(set.len(), 1);
+    }
+
+    #[test]
+    fn test_package_new() {
+        let pkg = Package::new(
+            "test".to_string(),
+            "1.0.0".to_string(),
+            "https://example.com/test".to_string(),
+        );
+        
+        assert_eq!(pkg.name, "test");
+        assert_eq!(pkg.version, "1.0.0");
+        assert_eq!(pkg.url, "https://example.com/test");
+        assert!(pkg.dependencies.is_empty());
+    }
+
+    #[test]
+    fn test_dependency_resolver_new() {
+        let resolver = DependencyResolver::new();
+        assert!(resolver.cache.is_empty());
+        assert_eq!(resolver.version, "svn");
+    }
+
+    #[test]
+    fn test_dependency_resolver_with_version() {
+        let resolver = DependencyResolver::with_version("8.2");
+        assert_eq!(resolver.version, "8.2");
+    }
+
+    #[test]
+    fn test_parse_blfs_url_full() {
+        let resolver = DependencyResolver::new();
+        let (version, path) = resolver.parse_blfs_url(
+            "https://www.linuxfromscratch.org/blfs/view/svn/xsoft/firefox.html"
+        );
+        
+        assert_eq!(version, "svn");
+        assert_eq!(path, "xsoft/firefox.html");
+    }
+
+    #[test]
+    fn test_parse_blfs_url_versioned() {
+        let resolver = DependencyResolver::new();
+        let (version, path) = resolver.parse_blfs_url(
+            "https://www.linuxfromscratch.org/blfs/view/8.2/xsoft/chromium.html"
+        );
+        
+        assert_eq!(version, "8.2");
+        assert_eq!(path, "xsoft/chromium.html");
+    }
+
+    #[test]
+    fn test_parse_blfs_url_relative() {
+        let resolver = DependencyResolver::new();
+        let (version, path) = resolver.parse_blfs_url("xsoft/firefox.html");
+        
+        assert_eq!(version, "svn");
+        assert_eq!(path, "xsoft/firefox.html");
+    }
+
+    #[test]
+    fn test_build_url_relative() {
+        let resolver = DependencyResolver::new();
+        let url = resolver.build_url("xsoft/firefox");
+        
+        assert_eq!(url, "https://www.linuxfromscratch.org/blfs/view/svn/xsoft/firefox.html");
+    }
+
+    #[test]
+    fn test_build_url_with_html_suffix() {
+        let resolver = DependencyResolver::new();
+        let url = resolver.build_url("xsoft/firefox.html");
+        
+        assert_eq!(url, "https://www.linuxfromscratch.org/blfs/view/svn/xsoft/firefox.html");
+    }
+
+    #[test]
+    fn test_build_url_full() {
+        let resolver = DependencyResolver::new();
+        let url = resolver.build_url("https://example.com/page.html");
+        
+        assert_eq!(url, "https://example.com/page.html");
+    }
+
+    #[test]
+    fn test_topological_sort_simple() {
+        let resolver = DependencyResolver::new();
+        let mut graph: HashMap<String, HashSet<String>> = HashMap::new();
+        
+        graph.insert("a".to_string(), vec!["b".to_string()].into_iter().collect());
+        graph.insert("b".to_string(), vec![].into_iter().collect());
+        
+        let result = resolver.topological_sort(&graph).unwrap();
+        
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0], "b");
+        assert_eq!(result[1], "a");
+    }
+
+    #[test]
+    fn test_topological_sort_chain() {
+        let resolver = DependencyResolver::new();
+        let mut graph: HashMap<String, HashSet<String>> = HashMap::new();
+        
+        graph.insert("a".to_string(), vec!["b".to_string()].into_iter().collect());
+        graph.insert("b".to_string(), vec!["c".to_string()].into_iter().collect());
+        graph.insert("c".to_string(), vec![].into_iter().collect());
+        
+        let result = resolver.topological_sort(&graph).unwrap();
+        
+        assert_eq!(result.len(), 3);
+        assert_eq!(result[0], "c");
+        assert_eq!(result[1], "b");
+        assert_eq!(result[2], "a");
+    }
+
+    #[test]
+    fn test_topological_sort_empty() {
+        let resolver = DependencyResolver::new();
+        let graph: HashMap<String, HashSet<String>> = HashMap::new();
+        
+        let result = resolver.topological_sort(&graph).unwrap();
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn test_topological_sort_multiple_deps() {
+        let resolver = DependencyResolver::new();
+        let mut graph: HashMap<String, HashSet<String>> = HashMap::new();
+        
+        graph.insert("a".to_string(), vec!["b".to_string(), "c".to_string()].into_iter().collect());
+        graph.insert("b".to_string(), vec![].into_iter().collect());
+        graph.insert("c".to_string(), vec![].into_iter().collect());
+        
+        let result = resolver.topological_sort(&graph).unwrap();
+        
+        assert_eq!(result.len(), 3);
+        assert_eq!(result[2], "a");
+    }
 }

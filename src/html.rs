@@ -8,18 +8,19 @@ fn get_cache() -> &'static Cache {
 }
 
 pub async fn get(url: &str) -> Result<String, reqwest::Error> {
-    if let Some(cached) = get_cache().get(url) {
+    if let Some(cached) = get_cache().get_http(url) {
         return Ok(cached);
     }
 
     let response = reqwest::get(url).await?;
     let body = response.text().await?;
     
-    get_cache().set(url, &body);
+    get_cache().set_http(url, &body);
     
     Ok(body)
 }
 
 pub fn clear_cache() -> Result<(), std::io::Error> {
-    get_cache().clear()
+    get_cache().clear()?;
+    Ok(())
 }

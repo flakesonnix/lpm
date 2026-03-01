@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub enum UseFlagState {
@@ -15,12 +15,14 @@ impl UseFlagState {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct UseFlag {
     pub name: String,
     pub state: UseFlagState,
     pub description: Option<String>,
 }
 
+#[allow(dead_code)]
 impl UseFlag {
     pub fn new(name: String, state: UseFlagState) -> Self {
         Self {
@@ -40,6 +42,7 @@ impl UseFlag {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct UseConfig {
     global_flags: HashMap<String, UseFlagState>,
     package_flags: HashMap<String, Vec<String>>,
@@ -237,6 +240,7 @@ impl UseConfig {
         self.package_flags.insert(package.to_string(), flags);
     }
 
+    #[allow(dead_code)]
     pub fn should_include_dependency(
         &self,
         dep_name: &str,
@@ -266,9 +270,9 @@ impl UseConfig {
             }
         }
 
-        // For recommended dependencies, include by default unless optional flag is off
+        // For recommended dependencies, include by default
         if *dep_type == crate::dependency_resolver::DependencyType::Recommended {
-            return self.is_enabled("optional") || true;
+            return true;
         }
 
         // For optional dependencies, only if optional flag is on
@@ -295,5 +299,151 @@ impl Default for UseConfig {
         let mut config = Self::new();
         config.set_default_flags();
         config
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_use_flag_state_is_enabled() {
+        assert!(UseFlagState::On.is_enabled());
+        assert!(!UseFlagState::Off.is_enabled());
+    }
+
+    #[test]
+    fn test_use_flag_new() {
+        let flag = UseFlag::new("test".to_string(), UseFlagState::On);
+        assert_eq!(flag.name, "test");
+        assert_eq!(flag.state, UseFlagState::On);
+        assert!(flag.description.is_none());
+    }
+
+    #[test]
+    fn test_use_flag_on() {
+        let flag = UseFlag::on("gtk");
+        assert_eq!(flag.name, "gtk");
+        assert!(flag.state.is_enabled());
+    }
+
+    #[test]
+    fn test_use_flag_off() {
+        let flag = UseFlag::off("qt");
+        assert_eq!(flag.name, "qt");
+        assert!(!flag.state.is_enabled());
+    }
+
+    #[test]
+    fn test_use_config_new() {
+        let config = UseConfig::new();
+        assert!(config.global_flags.is_empty());
+        assert!(config.package_flags.is_empty());
+    }
+
+    #[test]
+    fn test_use_config_default() {
+        let config = UseConfig::default();
+        assert!(config.is_enabled("gtk"));
+        assert!(config.is_enabled("pulseaudio"));
+        assert!(!config.is_enabled("qt"));
+    }
+
+    #[test]
+    fn test_use_config_set_flag() {
+        let mut config = UseConfig::new();
+        config.set_flag("test", UseFlagState::On);
+
+        assert!(config.is_enabled("test"));
+
+        config.set_flag("test", UseFlagState::Off);
+        assert!(!config.is_enabled("test"));
+    }
+
+    #[test]
+    fn test_use_config_is_enabled_missing() {
+        let config = UseConfig::new();
+        assert!(!config.is_enabled("nonexistent"));
+    }
+
+    #[test]
+    fn test_use_config_set_package_flag() {
+        let mut config = UseConfig::new();
+        config.set_package_flag("firefox", vec!["gtk".to_string(), "-qt".to_string()]);
+
+        let flags = config.get_package_flags("firefox");
+        assert!(flags.contains(&"gtk".to_string()));
+        assert!(!flags.contains(&"qt".to_string()));
+    }
+
+    #[test]
+    fn test_use_config_get_package_flags_global() {
+        let mut config = UseConfig::new();
+        config.set_flag("pulseaudio", UseFlagState::On);
+
+        let flags = config.get_package_flags("somepackage");
+        assert!(flags.contains(&"pulseaudio".to_string()));
+    }
+
+    #[test]
+    fn test_use_config_list_flags() {
+        let mut config = UseConfig::new();
+        config.set_flag("alpha", UseFlagState::On);
+        config.set_flag("beta", UseFlagState::Off);
+
+        let flags = config.list_flags();
+        assert_eq!(flags.len(), 2);
+        assert_eq!(flags[0].0, "alpha");
+        assert_eq!(flags[1].0, "beta");
+    }
+
+    #[test]
+    fn test_use_config_list_flags_sorted() {
+        let mut config = UseConfig::new();
+        config.set_flag("zeta", UseFlagState::On);
+        config.set_flag("alpha", UseFlagState::On);
+
+        let flags = config.list_flags();
+        assert_eq!(flags[0].0, "alpha");
+        assert_eq!(flags[1].0, "zeta");
+    }
+
+    #[test]
+    fn test_use_config_save_and_load() {
+        let mut config = UseConfig::new();
+        config.set_flag("test", UseFlagState::On);
+        config.set_flag("disabled", UseFlagState::Off);
+
+        let temp_dir = std::env::temp_dir();
+        let config_path = temp_dir.join("lpm_test_useflags.conf");
+
+        config.save_to_file(&config_path).unwrap();
+        let loaded = UseConfig::from_file(&config_path).unwrap();
+
+        assert!(loaded.is_enabled("test"));
+        assert!(!loaded.is_enabled("disabled"));
+
+        let _ = std::fs::remove_file(&config_path);
+    }
+
+    #[test]
+    fn test_use_flag_state_serialization() {
+        let on_state = UseFlagState::On;
+        let off_state = UseFlagState::Off;
+
+        let on_json = serde_json::to_string(&on_state).unwrap();
+        let off_json = serde_json::to_string(&off_state).unwrap();
+
+        assert_eq!(on_json, r#""On""#);
+        assert_eq!(off_json, r#""Off""#);
+    }
+
+    #[test]
+    fn test_use_flag_state_deserialization() {
+        let on_state: UseFlagState = serde_json::from_str(r#""On""#).unwrap();
+        let off_state: UseFlagState = serde_json::from_str(r#""Off""#).unwrap();
+
+        assert!(on_state.is_enabled());
+        assert!(!off_state.is_enabled());
     }
 }

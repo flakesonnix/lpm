@@ -9,141 +9,100 @@ mod cache;
 mod dependency_resolver;
 mod useflags;
 mod privilege;
+mod executor;
+mod aur;
 
 use clap::{Parser, Subcommand, CommandFactory};
 use clap_complete::generate;
 
 #[derive(Parser)]
-#[command(author, version, about, long_about = None)]
+#[command(author, version, about = "LPM - LucyOS Package Manager", long_about = None)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
     
-    /// Clear the HTTP cache before running
     #[arg(short, long, global = true)]
     clear_cache: bool,
 }
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Initialize the lpm project
+    /// Initialize a new LPM project
     Init {
-        /// Optional directory to create/init
         #[arg(short, long)]
         directory: Option<String>,
     },
-    /// Generate all package scripts
-    Generate,
-    /// Create a stage3 tarball from generated packages
-    Stage3,
-    /// Interactive ncurses setup
-    Setup,
-    /// Build a Gentoo-style stage3 from LFS packages
+    
+    /// Full build: download, generate, compile, and create stage3 tarball
     Build {
-        /// Build directory (default: $HOME/LPM/build)
         #[arg(short, long)]
         dir: Option<String>,
-        /// Number of parallel jobs
-        #[arg(short, long, default_value = "4")]
-        jobs: u32,
-        /// Build stage (cross, temp, chroot, final, all)
+        #[arg(short, long)]
+        jobs: Option<u32>,
         #[arg(short, long, default_value = "all")]
         stage: String,
-        /// Create stage3 tarball after build completes
-        #[arg(long)]
-        stage3: bool,
-    },
-    /// Generate shell completion scripts
-    Completion {
-        /// Shell type (bash, zsh, fish, elvish, powershell)
-        #[arg(short, long, default_value = "bash")]
-        shell: String,
-    },
-    /// Resolve dependencies and build packages from BLFS
-    Resolve {
-        /// BLFS package URL (e.g., xsoft/firefox.html)
-        #[arg(short, long)]
-        url: String,
-        /// Build directory (default: $HOME/LPM/build)
-        #[arg(short, long)]
-        dir: Option<String>,
-        /// Number of parallel jobs
-        #[arg(short, long, default_value = "4")]
-        jobs: u32,
-        /// Include optional dependencies
-        #[arg(long)]
-        include_optional: bool,
-        /// Use flags configuration file
-        #[arg(long)]
-        use_config: Option<String>,
-        /// Build profile to use
-        #[arg(long)]
-        profile: Option<String>,
-    },
-    /// Manage USE flags
-    UseFlags {
-        /// List all USE flags
-        #[arg(long)]
-        list: bool,
-        /// Enable a USE flag
-        #[arg(long)]
-        enable: Option<String>,
-        /// Disable a USE flag
-        #[arg(long)]
-        disable: Option<String>,
-        /// Set package-specific flags (format: package:flag1,flag2,-flag3)
-        #[arg(long)]
-        package: Option<String>,
-        /// Use flags configuration file
-        #[arg(long)]
-        config: Option<String>,
-    },
-    /// Build packages from dependency list
-    BuildDeps {
-        /// Dependency list file (default: $HOME/LPM/build/dependencies.txt)
-        #[arg(short, long)]
-        file: Option<String>,
-        /// Build directory (default: $HOME/LPM/build)
-        #[arg(short, long)]
-        dir: Option<String>,
-        /// Number of parallel jobs
-        #[arg(short, long, default_value = "4")]
-        jobs: u32,
-        /// Continue from specific package
-        #[arg(long)]
-        from: Option<String>,
-        /// Stop after this package
-        #[arg(long)]
-        to: Option<String>,
-        /// Create stage3 tarball after build
-        #[arg(long)]
-        stage3: bool,
-        /// Dry run (show what would be built)
-        #[arg(long)]
-        dry_run: bool,
-    },
-    /// Launch interactive TUI
-    Tui,
-    /// Download MLFS source packages
-    Download {
-        /// Build directory (default: $HOME/LPM/build)
-        #[arg(short, long)]
-        dir: Option<String>,
-    },
-    /// Full build: download sources, generate scripts, and build stage3
-    FullBuild {
-        /// Build directory (default: $HOME/LPM/build)
-        #[arg(short, long)]
-        dir: Option<String>,
-        /// Number of parallel jobs
-        #[arg(short, long, default_value = "4")]
-        jobs: u32,
-        /// Build stage (cross, temp, chroot, final, all)
-        #[arg(short, long, default_value = "all")]
-        stage: String,
-        /// Skip download if sources exist
         #[arg(long)]
         skip_download: bool,
+        #[arg(long)]
+        no_stage3: bool,
+    },
+    
+    /// Resolve BLFS dependencies and optionally build them
+    Resolve {
+        #[arg(short, long)]
+        url: String,
+        #[arg(short, long)]
+        dir: Option<String>,
+        #[arg(short, long, default_value = "4")]
+        jobs: u32,
+        #[arg(long)]
+        include_optional: bool,
+        #[arg(long)]
+        build: bool,
+        #[arg(long)]
+        stage3: bool,
+    },
+    
+    /// Generate package build scripts from templates
+    Generate,
+    
+    /// Interactive TUI for all operations
+    Tui,
+    
+    /// Manage configuration and USE flags
+    Config {
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        enable: Option<String>,
+        #[arg(long)]
+        disable: Option<String>,
+        #[arg(long)]
+        package: Option<String>,
+    },
+    
+    /// Manage cache (sources, builds, HTTP)
+    Cache {
+        #[arg(long)]
+        stats: bool,
+        #[arg(long)]
+        clear: bool,
+    },
+    
+    /// Convert AUR packages to LPM format
+    Aur {
+        #[arg(short, long)]
+        package: Option<String>,
+        #[arg(short, long)]
+        file: Option<String>,
+        #[arg(short, long)]
+        output: Option<String>,
+    },
+    
+    /// Generate shell completion scripts
+    Completion {
+        #[arg(short, long, default_value = "bash")]
+        shell: String,
     },
 }
 
@@ -162,17 +121,47 @@ async fn main() {
         Commands::Init { directory } => {
             commands::init(directory);
         }
+        Commands::Build { dir, jobs, stage, skip_download, no_stage3 } => {
+            commands::full_build(dir, jobs, stage, skip_download, !no_stage3).await;
+        }
+        Commands::Resolve { url, dir, jobs, include_optional, build, stage3 } => {
+            commands::resolve(url.clone(), dir.clone(), jobs, include_optional, None, None).await;
+            if build || stage3 {
+                let file = std::env::var("HOME")
+                    .map(|h| format!("{}/LPM/build/dependencies.txt", h))
+                    .ok();
+                commands::build_deps(file, dir, jobs, None, None, stage3, false).await;
+            }
+        }
         Commands::Generate => {
             commands::generate().await;
         }
-        Commands::Stage3 => {
-            commands::stage3();
+        Commands::Tui => {
+            if let Err(e) = commands::tui() {
+                eprintln!("TUI error: {}", e);
+            }
         }
-        Commands::Setup => {
-            commands::setup();
+        Commands::Config { list, enable, disable, package } => {
+            commands::config(list, enable, disable, package);
         }
-        Commands::Build { dir, jobs, stage, stage3 } => {
-            commands::build(dir, jobs, stage, stage3).await;
+        Commands::Cache { stats, clear } => {
+            commands::cache(stats, clear, clear, clear, clear);
+        }
+        Commands::Aur { package, file, output } => {
+            let output_dir = std::path::PathBuf::from(output.unwrap_or_else(|| "output".to_string()));
+            
+            if let Some(pkg) = package {
+                if let Err(e) = crate::aur::AurConverter::convert_package(&pkg, &output_dir).await {
+                    eprintln!("Error: {}", e);
+                }
+            } else if let Some(f) = file {
+                let path = std::path::PathBuf::from(&f);
+                if let Err(e) = crate::aur::AurConverter::convert_local(&path, &output_dir) {
+                    eprintln!("Error: {}", e);
+                }
+            } else {
+                eprintln!("Error: Specify --package <name> or --file <path>");
+            }
         }
         Commands::Completion { shell } => {
             let mut cmd = Cli::command();
@@ -184,31 +173,10 @@ async fn main() {
                 "powershell" => clap_complete::Shell::PowerShell,
                 _ => {
                     eprintln!("Unsupported shell: {}", shell);
-                    eprintln!("Supported shells: bash, zsh, fish, elvish, powershell");
                     std::process::exit(1);
                 }
             };
             generate(shell_type, &mut cmd, "lpm", &mut std::io::stdout());
-        }
-        Commands::Resolve { url, dir, jobs, include_optional, use_config, profile } => {
-            commands::resolve(url, dir, jobs, include_optional, use_config, profile).await;
-        }
-        Commands::UseFlags { list, enable, disable, package, config } => {
-            commands::useflags(list, enable, disable, package, config);
-        }
-        Commands::BuildDeps { file, dir, jobs, from, to, stage3, dry_run } => {
-            commands::build_deps(file, dir, jobs, from, to, stage3, dry_run).await;
-        }
-        Commands::Tui => {
-            if let Err(e) = commands::tui() {
-                eprintln!("TUI error: {}", e);
-            }
-        }
-        Commands::Download { dir } => {
-            commands::download(dir).await;
-        }
-        Commands::FullBuild { dir, jobs, stage, skip_download } => {
-            commands::full_build(dir, jobs, stage, skip_download).await;
         }
     }
 }

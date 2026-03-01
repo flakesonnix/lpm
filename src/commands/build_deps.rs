@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::process::Command;
 
 pub async fn run(
@@ -199,7 +198,7 @@ async fn build_package(pkg: &str, build_dir: &str, jobs: u32) -> bool {
 }
 
 async fn execute_build_script(script_path: &str, log_path: &str, jobs: u32) -> bool {
-    let log_file = match std::fs::File::create(log_path) {
+    let _log_file = match std::fs::File::create(log_path) {
         Ok(f) => f,
         Err(e) => {
             eprintln!("        [WARN] Failed to create log file: {}", e);

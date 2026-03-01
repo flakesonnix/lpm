@@ -11,6 +11,7 @@ pub struct ParsedCommand {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub enum BuildStage {
     PrepareHost,
     TempTools,
@@ -30,6 +31,7 @@ impl BuildStage {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct Package {
     pub name: String,
     pub version: String,
@@ -51,6 +53,7 @@ pub struct Stage {
     pub commands: Vec<ParsedCommand>,
 }
 
+#[allow(dead_code)]
 impl Package {
     pub fn new(name: &str, version: &str) -> Self {
         Self {
@@ -102,6 +105,10 @@ impl Package {
             name: stage,
             commands,
         });
+    }
+
+    pub fn has_stages(&self) -> bool {
+        !self.stages.is_empty()
     }
 
     pub fn generate_pkgbuild(&self) -> String {
@@ -184,7 +191,8 @@ impl Package {
         output.push_str("ROOTFS=\"${ROOTFS:-$HOME/LPM/build/rootfs}\"\n");
         output.push_str("LOGS=\"${LOGS:-$HOME/LPM/build/logs}\"\n");
         output.push_str("LFS=\"${LFS:-$HOME/LPM/build/lfs}\"\n");
-        output.push_str("JOBS=\"${JOBS:-4}\"\n\n");
+        output.push_str("JOBS=\"${JOBS:-4}\"\n");
+        output.push_str("LFS_TGT=\"${LFS_TGT:-$(uname -m)-lfs-linux-gnu}\"\n\n");
 
         output.push_str("init_pkgdir() {\n");
         output.push_str("    mkdir -p \"$PKGDIR\"/{src,pkg,build,logs}\n");
@@ -197,10 +205,34 @@ impl Package {
         ));
         output.push_str("}\n\n");
 
-        // Add stage commands
+        output.push_str("extract_source() {\n");
+        output.push_str("    cd \"$PKGDIR/build\"\n");
+        output.push_str("    \n");
+        output.push_str("    # Extract the first tarball found\n");
+        output.push_str("    for tarball in \"$SOURCES\"/*.tar.* \"$SOURCES\"/*.tgz; do\n");
+        output.push_str("        if [ -f \"$tarball\" ]; then\n");
+        output.push_str("            log \"Extracting $(basename $tarball)...\"\n");
+        output.push_str("            tar -xf \"$tarball\"\n");
+        output.push_str("            # Get the extracted directory name\n");
+        output.push_str("            SRCDIR=$(ls -d */ 2>/dev/null | head -1)\n");
+        output.push_str("            if [ -n \"$SRCDIR\" ]; then\n");
+        output.push_str("                export SRCDIR=\"$PKGDIR/build/${SRCDIR%/}\"\n");
+        output.push_str("                log \"Source directory: $SRCDIR\"\n");
+        output.push_str("            fi\n");
+        output.push_str("            return 0\n");
+        output.push_str("        fi\n");
+        output.push_str("    done\n");
+        output.push_str("    log \"ERROR: No source tarball found in $SOURCES\"\n");
+        output.push_str("    return 1\n");
+        output.push_str("}\n\n");
+
         if !self.stages.is_empty() {
             output.push_str("build() {\n");
-            output.push_str("    cd \"$PKGDIR/build\"\n\n");
+            output.push_str("    if [ -z \"$SRCDIR\" ]; then\n");
+            output.push_str("        log \"ERROR: SRCDIR not set, run extract_source first\"\n");
+            output.push_str("        return 1\n");
+            output.push_str("    fi\n");
+            output.push_str("    cd \"$SRCDIR\"\n\n");
 
             for stage in &self.stages {
                 for cmd in &stage.commands {
@@ -218,6 +250,7 @@ impl Package {
 
         if !self.stages.is_empty() {
             output.push_str("log \"Starting build...\"\n");
+            output.push_str("extract_source\n");
             output.push_str("build\n");
             output.push_str("log \"Build complete!\"\n");
         }
@@ -233,5 +266,161 @@ impl Package {
 impl Default for Package {
     fn default() -> Self {
         Self::new("package", "1.0.0")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_package_new() {
+        let pkg = Package::new("test-pkg", "1.2.3");
+        assert_eq!(pkg.name, "test-pkg");
+        assert_eq!(pkg.version, "1.2.3");
+        assert!(pkg.description.is_empty());
+        assert!(pkg.license.is_empty());
+        assert_eq!(pkg.arch, vec!["x86_64"]);
+        assert!(pkg.depends.is_empty());
+        assert!(pkg.makedepends.is_empty());
+        assert!(pkg.source.is_empty());
+        assert!(pkg.stages.is_empty());
+    }
+
+    #[test]
+    fn test_package_default() {
+        let pkg = Package::default();
+        assert_eq!(pkg.name, "package");
+        assert_eq!(pkg.version, "1.0.0");
+    }
+
+    #[test]
+    fn test_package_set_description() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.set_description("A test package");
+        assert_eq!(pkg.description, "A test package");
+    }
+
+    #[test]
+    fn test_package_set_homepage() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.set_homepage("https://example.com");
+        assert_eq!(pkg.homepage, "https://example.com");
+    }
+
+    #[test]
+    fn test_package_set_maintainer() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.set_maintainer("John Doe <john@example.com>");
+        assert_eq!(pkg.maintainer, "John Doe <john@example.com>");
+    }
+
+    #[test]
+    fn test_package_set_license() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.set_license(vec!["MIT", "Apache-2.0"]);
+        assert_eq!(pkg.license, vec!["MIT", "Apache-2.0"]);
+    }
+
+    #[test]
+    fn test_package_add_dependency() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.add_dependency("libc");
+        pkg.add_dependency("openssl");
+        assert_eq!(pkg.depends, vec!["libc", "openssl"]);
+    }
+
+    #[test]
+    fn test_package_add_makedepend() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.add_makedepend("cmake");
+        assert_eq!(pkg.makedepends, vec!["cmake"]);
+    }
+
+    #[test]
+    fn test_package_add_source() {
+        let mut pkg = Package::new("test", "1.0");
+        pkg.add_source("https://example.com/test-1.0.tar.gz");
+        assert_eq!(pkg.source.len(), 1);
+        assert_eq!(pkg.source[0].0, "https://example.com/test-1.0.tar.gz");
+    }
+
+    #[test]
+    fn test_package_add_stage() {
+        let mut pkg = Package::new("test", "1.0");
+        let cmd = ParsedCommand {
+            original: "make".to_string(),
+            cmd: "make".to_string(),
+            args: vec![],
+            options: vec![],
+            cmd_type: "make".to_string(),
+            multiline: false,
+        };
+        pkg.add_stage(BuildStage::Package, vec![cmd]);
+        assert!(pkg.has_stages());
+        assert_eq!(pkg.stages.len(), 1);
+    }
+
+    #[test]
+    fn test_package_has_stages() {
+        let pkg = Package::new("test", "1.0");
+        assert!(!pkg.has_stages());
+    }
+
+    #[test]
+    fn test_package_generate_pkgbuild() {
+        let mut pkg = Package::new("testpkg", "2.0.0");
+        pkg.set_description("A test package");
+        pkg.set_license(vec!["MIT"]);
+        pkg.add_dependency("libc");
+        pkg.add_source("https://example.com/test-2.0.0.tar.gz");
+
+        let pkgbuild = pkg.generate_pkgbuild();
+        assert!(pkgbuild.contains("pkgname=testpkg"));
+        assert!(pkgbuild.contains("pkgver=2.0.0"));
+        assert!(pkgbuild.contains("pkgdesc=\"A test package\""));
+        assert!(pkgbuild.contains("license=(MIT)"));
+        assert!(pkgbuild.contains("depends=(\"libc\" )"));
+    }
+
+    #[test]
+    fn test_package_generate_init_script() {
+        let pkg = Package::new("testpkg", "1.0.0");
+        let script = pkg.generate_init_script();
+        assert!(script.starts_with("#!/bin/bash"));
+        assert!(script.contains("set -e"));
+        assert!(script.contains("PKGDIR"));
+        assert!(script.contains("init_pkgdir"));
+    }
+
+    #[test]
+    fn test_build_stage_name() {
+        assert_eq!(BuildStage::PrepareHost.name(), "prepare_host");
+        assert_eq!(BuildStage::TempTools.name(), "temp_tools");
+        assert_eq!(BuildStage::Final.name(), "final");
+        assert_eq!(BuildStage::Package.name(), "package");
+    }
+
+    #[test]
+    fn test_parsed_command_serialization() {
+        let cmd = ParsedCommand {
+            original: "make -j4".to_string(),
+            cmd: "make".to_string(),
+            args: vec!["-j4".to_string()],
+            options: vec!["-j4".to_string()],
+            cmd_type: "make".to_string(),
+            multiline: false,
+        };
+        let json = serde_json::to_string(&cmd).unwrap();
+        assert!(json.contains("make"));
+        assert!(json.contains("-j4"));
+    }
+
+    #[test]
+    fn test_parsed_command_deserialization() {
+        let json = r#"{"original":"make","cmd":"make","args":[],"options":[],"cmd_type":"make","multiline":false}"#;
+        let cmd: ParsedCommand = serde_json::from_str(json).unwrap();
+        assert_eq!(cmd.original, "make");
+        assert_eq!(cmd.cmd, "make");
     }
 }

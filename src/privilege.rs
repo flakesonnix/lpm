@@ -8,6 +8,7 @@ pub enum PrivilegeEscalation {
     None,
 }
 
+#[allow(dead_code)]
 impl PrivilegeEscalation {
     pub fn command(&self) -> Option<&'static str> {
         match self {
@@ -110,6 +111,7 @@ pub fn get_or_prompt(config_path: &Path) -> PrivilegeEscalation {
     }
 }
 
+#[allow(dead_code)]
 pub fn run_command(priv_esc: PrivilegeEscalation, args: &[&str]) -> Result<(), String> {
     match priv_esc {
         PrivilegeEscalation::Sudo | PrivilegeEscalation::Doas => {
@@ -146,6 +148,83 @@ pub fn run_command(priv_esc: PrivilegeEscalation, args: &[&str]) -> Result<(), S
     }
 }
 
+#[allow(dead_code)]
 pub fn is_root() -> bool {
     unsafe { libc::getuid() == 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_privilege_escalation_command() {
+        assert_eq!(PrivilegeEscalation::Sudo.command(), Some("sudo"));
+        assert_eq!(PrivilegeEscalation::Doas.command(), Some("doas"));
+        assert_eq!(PrivilegeEscalation::None.command(), None);
+    }
+
+    #[test]
+    fn test_privilege_escalation_as_str() {
+        assert_eq!(PrivilegeEscalation::Sudo.as_str(), "sudo");
+        assert_eq!(PrivilegeEscalation::Doas.as_str(), "doas");
+        assert_eq!(PrivilegeEscalation::None.as_str(), "none");
+    }
+
+    #[test]
+    fn test_privilege_escalation_equality() {
+        assert_eq!(PrivilegeEscalation::Sudo, PrivilegeEscalation::Sudo);
+        assert_ne!(PrivilegeEscalation::Sudo, PrivilegeEscalation::Doas);
+        assert_ne!(PrivilegeEscalation::Sudo, PrivilegeEscalation::None);
+    }
+
+    #[test]
+    fn test_detect() {
+        let result = detect();
+        assert!(
+            result == PrivilegeEscalation::Sudo
+                || result == PrivilegeEscalation::Doas
+                || result == PrivilegeEscalation::None
+        );
+    }
+
+    #[test]
+    fn test_is_root() {
+        let result = is_root();
+        if result {
+            assert_eq!(unsafe { libc::getuid() }, 0);
+        } else {
+            assert_ne!(unsafe { libc::getuid() }, 0);
+        }
+    }
+
+    #[test]
+    fn test_save_and_load_preference() {
+        let temp_dir = std::env::temp_dir();
+        let config_path = temp_dir.join("lpm_test_privilege.conf");
+
+        save_preference(&config_path, PrivilegeEscalation::Sudo);
+        let loaded = load_preference(&config_path);
+        assert_eq!(loaded, PrivilegeEscalation::Sudo);
+
+        save_preference(&config_path, PrivilegeEscalation::Doas);
+        let loaded = load_preference(&config_path);
+        assert_eq!(loaded, PrivilegeEscalation::Doas);
+
+        let _ = std::fs::remove_file(&config_path);
+    }
+
+    #[test]
+    fn test_load_preference_nonexistent() {
+        let temp_dir = std::env::temp_dir();
+        let config_path = temp_dir.join("lpm_test_nonexistent.conf");
+        let _ = std::fs::remove_file(&config_path);
+
+        let result = load_preference(&config_path);
+        assert!(
+            result == PrivilegeEscalation::Sudo
+                || result == PrivilegeEscalation::Doas
+                || result == PrivilegeEscalation::None
+        );
+    }
 }

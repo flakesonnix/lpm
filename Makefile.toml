@@ -49,3 +49,9 @@ args = ["install", "cargo-make"]
 description = "Build release version"
 command = "cargo"
 args = ["build", "--release"]
+
+# ✅ Add this section
+[tasks.dev]
+description = "Run project in development mode"
+command = "cargo"
+args = ["run"]

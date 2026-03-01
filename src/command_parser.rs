@@ -3,6 +3,7 @@ use regex::Regex;
 
 pub struct CommandParser;
 
+#[allow(dead_code)]
 impl CommandParser {
     pub fn new() -> Self {
         Self
@@ -278,5 +279,138 @@ impl CommandParser {
             Self::safe_name(&parsed.cmd),
             original_json = original_json
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_command_parser_new() {
+        let parser = CommandParser::new();
+        let result = parser.parse("echo hello");
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].cmd, "echo");
+        assert_eq!(result[0].args, vec!["hello"]);
+    }
+
+    #[test]
+    fn test_parse_simple_command() {
+        let parser = CommandParser::new();
+        let result = parser.parse("ls -la /home");
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].original, "ls -la /home");
+        assert_eq!(result[0].cmd, "ls");
+        assert_eq!(result[0].args, vec!["-la", "/home"]);
+        assert_eq!(result[0].options, vec!["-la"]);
+    }
+
+    #[test]
+    fn test_parse_multiple_commands() {
+        let parser = CommandParser::new();
+        let result = parser.parse("mkdir -p build\ncd build");
+
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].cmd, "mkdir");
+        assert_eq!(result[1].cmd, "cd");
+    }
+
+    #[test]
+    fn test_parse_multiline_command() {
+        let parser = CommandParser::new();
+        let result = parser.parse("echo hello \\\n  world");
+
+        assert_eq!(result.len(), 1);
+        assert!(result[0].multiline);
+        assert!(result[0].original.contains("hello"));
+        assert!(result[0].original.contains("world"));
+    }
+
+    #[test]
+    fn test_parse_empty_lines() {
+        let parser = CommandParser::new();
+        let result = parser.parse("ls\n\n\ncd ..");
+
+        assert_eq!(result.len(), 2);
+    }
+
+    #[test]
+    fn test_parse_whitespace_trimming() {
+        let parser = CommandParser::new();
+        let result = parser.parse("   ls   -la   ");
+
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].cmd, "ls");
+    }
+
+    #[test]
+    fn test_detect_type_mkdir() {
+        let parser = CommandParser::new();
+        let result = parser.parse("mkdir -p test");
+        assert_eq!(result[0].cmd_type, "mkdir");
+    }
+
+    #[test]
+    fn test_detect_type_cd() {
+        let parser = CommandParser::new();
+        let result = parser.parse("cd /home");
+        assert_eq!(result[0].cmd_type, "cd");
+    }
+
+    #[test]
+    fn test_detect_type_make() {
+        let parser = CommandParser::new();
+        let result = parser.parse("make -j4");
+        assert_eq!(result[0].cmd_type, "make");
+    }
+
+    #[test]
+    fn test_detect_type_configure() {
+        let parser = CommandParser::new();
+        let result = parser.parse("./configure --prefix=/usr");
+        assert_eq!(result[0].cmd_type, "configure");
+    }
+
+    #[test]
+    fn test_detect_type_export() {
+        let parser = CommandParser::new();
+        let result = parser.parse("export PATH=/usr/bin");
+        assert_eq!(result[0].cmd_type, "export");
+    }
+
+    #[test]
+    fn test_detect_type_generic() {
+        let parser = CommandParser::new();
+        let result = parser.parse("somecommand arg1 arg2");
+        assert_eq!(result[0].cmd_type, "generic");
+    }
+
+    #[test]
+    fn test_generate_mkdir() {
+        let parser = CommandParser::new();
+        let parsed = parser.parse("mkdir -p test")[0].clone();
+        let generated = parser.generate(&parsed);
+
+        assert!(generated.contains("mkdir"));
+        assert!(generated.contains("test"));
+    }
+
+    #[test]
+    fn test_generate_cd() {
+        let parser = CommandParser::new();
+        let parsed = parser.parse("cd build")[0].clone();
+        let generated = parser.generate(&parsed);
+
+        assert!(generated.contains("chdir"));
+        assert!(generated.contains("build"));
+    }
+
+    #[test]
+    fn test_safe_name() {
+        assert_eq!(CommandParser::safe_name("test-dir"), "test_dir");
+        assert_eq!(CommandParser::safe_name("test.dir"), "test_dir");
+        assert_eq!(CommandParser::safe_name("test123"), "test123");
     }
 }

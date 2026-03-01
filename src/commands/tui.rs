@@ -148,6 +148,7 @@ enum Tab {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 enum AppState {
     Running,
     ShouldQuit,
@@ -211,7 +212,7 @@ impl App {
         }
 
         let use_config = UseConfig::from_file(&config_path).unwrap_or_else(|_| {
-            let mut config = UseConfig::new();
+            let config = UseConfig::new();
             let _ = config.save_to_file(&config_path);
             config
         });
@@ -628,7 +629,7 @@ impl App {
                 Constraint::Min(2),
                 Constraint::Length(3),
             ])
-            .split(f.size());
+            .split(f.area());
 
         // Tabs
         let titles: Vec<Line> = vec![
@@ -874,7 +875,7 @@ impl App {
         f.render_widget(config, area);
     }
 
-    fn render_status(&self) -> Paragraph {
+    fn render_status(&self) -> Paragraph<'_> {
         let status = match self.current_tab {
             Tab::Main => "↑↓ Navigate | Enter Select | Tab Switch | q Quit",
             Tab::UseFlags => "↑↓ Navigate | Space Toggle | / Search | Tab Switch | q Quit",
@@ -902,9 +903,9 @@ impl App {
             .block(Block::default().borders(Borders::ALL));
 
         let area = Rect::new(
-            f.size().width / 4,
-            f.size().height / 2 - 3,
-            f.size().width / 2,
+            f.area().width / 4,
+            f.area().height / 2 - 3,
+            f.area().width / 2,
             5,
         );
 
